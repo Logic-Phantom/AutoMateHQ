@@ -21,7 +21,7 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate 
 
 ## 2. 프로젝트 등록
 
-**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
+**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, CloudRepo 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
 
 기존 브리핑 프로젝트는 07:07 + 백업(07:37/08:07/09:07) cron을 쓰므로 유예 시간을 120~150분으로 잡았다.
 
@@ -34,6 +34,21 @@ claude.ai 루틴처럼 GitHub Actions 없이 **저장소에 커밋을 남기는*
 - 자동화 쪽 수정·Heartbeat secret이 필요 없다. 같은 GitHub 토큰으로 `GET /repos/{owner}/{repo}/commits`만 호출한다(최근 14일, 최대 50건).
 - 예: DevVibe(매일 09:00 루틴, 유예 120분) — 루틴 클라우드 세션은 외부 API 호출이 막혀 Heartbeat를 보낼 수 없어 이 방식을 쓴다.
 - 주의: 변경할 내용이 없어 루틴이 커밋을 남기지 않는 날은 ‘미실행’으로 보인다. 그런 날이 잦으면 루틴이 빈 커밋이라도 남기게 하거나 주기를 `비정기`로 바꾼다.
+
+### 로컬 PC 자동화: Heartbeat (예: CloudRepo / RepoVault)
+
+GitHub에 흔적이 남지 않는 로컬 작업은 **Heartbeat**로 둔다. CloudRepo(RepoVault)는 Mac LaunchAgent가 매일 03:00에 GitHub 저장소를 Google Drive로 백업하고, 백업 에이전트가 시작·결과를 HQ에 보고한다.
+
+1. **프로젝트 > 기존 저장소에서 추가** → `RepoVault Git 백업 (CloudRepo)` 등록(또는 `seed-presets.mjs`)
+2. 상세 화면 → **Heartbeat 키 발급**(1회만 표시)
+3. Mac에서 키를 RepoVault Keychain에 저장(키를 명령 인자로 넘기지 않는다):
+   ```bash
+   zsh ~/Desktop/eclipse/CloudRepo/scripts/hq-connect.sh   # 키 입력(화면·기록에 안 남음) → 저장 → hq test
+   ```
+   `hq test`는 '건너뜀' 실행 1건(연결 테스트)을 남긴다. 앱 내장 브라우저에서 복사한 값은 Mac 클립보드에 안 들어올 수 있으니 직접 입력하거나 일반 브라우저에서 발급한다.
+- 판정: 모두 백업/변경 없음 → 성공. 실패·업로드 대기가 1개라도 있으면 실패(`BACKUP_PARTIAL`/`UPLOAD_PENDING`), Drive 재인증 필요 시 `DRIVE_REAUTH`. 원격에서 지운 저장소는 실패로 보지 않는다(Drive 백업 유지).
+- 기대 시각 03:00 + 유예 480분: Mac이 잠자기였으면 깨어날 때 실행되므로 11:00까지 결과가 없을 때만 ‘미실행’.
+- 이미 오늘 백업한 뒤의 보충 실행·중복 실행은 보고하지 않는다. HQ 전송 실패는 백업 결과에 영향을 주지 않는다.
 
 ## 3. Webhook(선택, 즉시 반영)
 

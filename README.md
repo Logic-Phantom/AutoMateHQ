@@ -4,7 +4,7 @@
 
 **여러 GitHub 저장소와 자동화 작업을 한곳에서 감시·운영하고, 매일 오전 8시(한국 시간) 카카오톡 ‘나와의 채팅’으로 운영 보고서를 보내는 개인용 관제 시스템.**
 
-유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
+유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
 
 > 현재 상태(2026-11-16 12:45 KST): **운영 중** — https://automatehq.dlacoaud96.workers.dev
 > GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
@@ -195,6 +195,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [x] JARVIS 첫 AUDIT 실행으로 Routine의 비공개 저장소 접근·HQ 결과 회신 확인(2026-11-18 13:27 KST)
 - [ ] 블로그 멈춘 run 43744493969 취소(2026-11-19에도 queued, 이후 배포는 정상)
 - [x] `runs.ts` 오류 코드 유지 수정 운영 배포(2026-11-16, 버전 50cee018)
+- [x] CloudRepo(RepoVault Git 백업) 감시 연결(2026-11-22): 대시보드에서 프로젝트 등록(ID 12) → Heartbeat 키 발급 → Mac Keychain 저장(`repovault hq set`) → `hq test` 수신(202) 확인
+- [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
 
@@ -267,3 +269,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
   - JARVIS 예약 실행 3회(06:47·07:07·07:37)는 시작되지 않았고 10:07 수동 실행만 성공. 예약 실행 검증은 2026-11-20로 넘김
   - 기술 블로그 run 43744493969는 11-16부터 queued 상태로 남아 있음(이후 배포 7회 성공, 사이트 200)
   - Routine 작업 2번(11-16 기술 블로그 AUDIT)은 당시 회신이 막혀 ‘시작됨’으로 남아 있음. 이후 작업 3번은 정상 완료
+
+### 2026-11-22
+- 신규 저장소 **CloudRepo(RepoVault)** 감시 추가: Actions 없이 Mac LaunchAgent(매일 03:00)가 Git 저장소를 Google Drive에 백업하는 로컬 앱이라 **Heartbeat** 방식으로 연결. `shared/presets.ts`에 `cloudrepo` 프리셋(매일 03:00, 유예 480분, 우선순위 높음) 추가
+- CloudRepo 쪽(별도 저장소): 백업 에이전트가 시작/완료/실패를 HMAC 서명으로 HQ에 보고(`src/core/agent/hq-reporter.ts`), 키는 Keychain에만 저장, `repovault hq set|status|test|clear` 명령 추가. CloudRepo 테스트 46개 통과(보고 테스트 4개 추가)
+- 검증: HQ typecheck·테스트 84개 통과(원격 변경 rebase 후), CloudRepo가 만드는 본문이 HQ `heartbeatSchema`를 통과하고 프리셋이 `projectInputSchema`를 통과함을 확인
+- 운영 연결: 대시보드 ‘직접 등록’으로 cloudrepo 등록(ID 12, 프리셋과 같은 값) → Heartbeat 키 발급 → Mac Keychain에 저장 → `hq test` 수신(202, ‘건너뜀’ 1건) 확인. Worker는 재배포하지 않음(프리셋 목록 반영은 다음 배포 때)

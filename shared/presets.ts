@@ -207,4 +207,24 @@ export const PROJECT_PRESETS: ProjectPreset[] = [
       priority: 'normal',
     },
   },
+  {
+    presetId: 'cloudrepo',
+    hint: 'Actions 없음 · 매일 03:00 Mac LaunchAgent가 Git 저장소를 Google Drive에 백업 → 백업 에이전트가 Heartbeat 보고(키 발급 후 `repovault hq set`)',
+    input: {
+      projectKey: 'cloudrepo',
+      name: 'RepoVault Git 백업 (CloudRepo)',
+      description: 'GitHub 저장소(private 포함) → Google Drive 매일 백업·검증',
+      category: 'devtool',
+      repoOwner: 'Logic-Phantom',
+      repoName: 'CloudRepo',
+      monitoringMode: 'heartbeat',
+      workflowFile: null,
+      workflowEvent: 'any',
+      expectedCadence: 'daily',
+      expectedTimeLocal: '03:00',
+      // Mac이 잠자기면 깨어날 때 실행된다(launchd). 아침 11시까지 기다린다.
+      gracePeriodMinutes: 480,
+      priority: 'high',
+    },
+  },
 ];
