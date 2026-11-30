@@ -10,7 +10,7 @@
 > GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
 > 다음 작업은 바로 아래 **“다음 세션에서 이어서 하기”** 부터.
 >
-> **2.0(2026-11-30) — AI Operations 추가**: 이상 징후 사전 감지 · AI 장애 분석 Copilot · 복구 Runbook · 프로젝트 건강 점수 · 통합 연동/만료 관리 · 다크 테마 · 이 기기에서 로그인 유지. 코드는 `main`에 반영됐고 **운영 배포(원격 D1 migration 0002 + Worker 배포)는 아직 하지 않았다** → 아래 ‘2.0 운영 반영’ 참고.
+> **2.0(2026-11-30) — AI Operations 추가**: 이상 징후 사전 감지 · AI 장애 분석 Copilot · 복구 Runbook · 프로젝트 건강 점수 · 통합 연동/만료 관리 · 다크 테마 · 이 기기에서 로그인 유지. **운영 배포 완료(2026-11-30 12:52 KST, 버전 `3f8b4062`, 원격 D1 migration 0002 적용)** → 아래 ‘2.0 운영 반영’의 3·4번(로그인 유지로 1회 로그인, GitHub 연결 테스트)만 남음.
 
 ## 다음 세션에서 이어서 하기
 
@@ -33,7 +33,7 @@
 - secret 등록은 `npx wrangler secret put NAME` 실행 후 프롬프트에 직접 붙여 넣는다. 셸 파이프는 끝에 개행이 붙을 수 있다.
 - (선택) Playwright E2E — `npx playwright install chromium`.
 
-### 0-1. 2.0 운영 반영(아직 안 함 — 사용자 확인 후)
+### 0-1. 2.0 운영 반영(1·2번 완료 2026-11-30)
 
 1. 원격 D1에 새 migration 적용(기존 테이블·데이터 변경 없음: 새 테이블 5개 + `admin_sessions.persistent` 컬럼 추가)
 
@@ -256,7 +256,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
 - [x] 2.0 AI Operations 구현·테스트(2026-11-30, `main` 반영)
-- [ ] 2.0 운영 반영: 원격 D1 migration 0002 + Worker 배포(사용자 확인 후)
+- [x] 2.0 운영 반영: 원격 D1 migration 0002 + Worker 배포(2026-11-30, 버전 `3f8b4062`)
 - [ ] 2.0 배포 후 ‘이 기기에서 로그인 유지’로 1회 로그인, GitHub 연결 테스트로 토큰 만료일 확인
 - [ ] (선택) Claude Routine 프롬프트에 `analysis` 회신 필드 안내 추가(기존 루틴 수정이라 사용자 확인 필요) — 없어도 요약·발견 사항은 저장됨
 
@@ -350,4 +350,4 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - **로그인 유지**(사용자 요청: 매번 비밀번호 입력 없이): 로그인 화면 ‘이 기기에서 로그인 유지’(기본 켬) → 90일 세션(사용 시 연장), ‘모든 기기 로그아웃’. 비밀번호는 코드·문서·브라우저에 저장하지 않음
 - 샘플 데이터에 이상 징후 사례(실행 시간 급증·반복 실패·게시 미확정) 추가, 로컬 샘플 모드 로그인 제한 완화(E2E 반복용, 운영은 15분 5회 유지)
 - 테스트: 단위·통합 131개, E2E 9개 통과. 문서 5종 추가(`AI_ANALYSIS`·`ANOMALY_DETECTION`·`HEALTH_SCORE`·`INTEGRATIONS`, `RUNBOOK`에 복구 Runbook 통합), `ARCHITECTURE`·`SECURITY` 갱신
-- 운영 배포는 하지 않음(원격 D1·Worker 변경은 사용자 확인 후)
+- 운영 배포(사용자 승인 후): 윈도우 PC `wrangler login` → 원격 D1 time-travel 복구 지점 확인(bookmark `000006a4-…-ae8fb290…`) → migration 0002 적용(18 statements, 기존 데이터 변경 없음) → 빌드·배포(버전 `3f8b4062`). `/api/health`·`/api/health/ready` 200, 신규 API 비로그인 401, 세션 응답에 `persistent` 필드 확인, GitHub CI 통과
