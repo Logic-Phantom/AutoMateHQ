@@ -2,7 +2,8 @@ import type { AppDeps, Env } from '../../env';
 import { all, first, run, stmt, type Db } from '../../lib/db';
 import { AppError, badRequest, conflict, notFound } from '../../lib/http';
 import { audit } from '../../repositories/common';
-import { getIntegration, markIntegrationStatus, readCredentials } from '../../repositories/integrations';
+import { getIntegration, markIntegrationStatus, mergeIntegrationMetadata, readCredentials } from '../../repositories/integrations';
+import { parseGithubExpiry } from '../integrations/health';
 import type { ProjectRow, SourceRow } from '../../repositories/projects';
 import { raiseIncident, resolveByFingerprint } from '../incidents/engine';
 import { addRunEvent, upsertRunStmt } from '../runs';
@@ -166,6 +167,12 @@ export async function syncGithubProjects(
       await recordGithubAuthError(db, gh.integrationId, e, now);
       if (e.code === 'AUTH_INVALID' || e.code === 'RATE_LIMITED') break; // 나머지 프로젝트도 실패할 것이므로 중단
     }
+  }
+  // 토큰 만료일(응답 헤더)이 바뀌었으면 연동 메타데이터에 남긴다(연동 관리 화면의 만료 예정일)
+  const exp = parseGithubExpiry(gh.client.lastTokenExpiration);
+  if (exp) {
+    const row = await getIntegration(db, 'github');
+    if (row && JSON.parse(row.metadata_json || '{}').tokenExpiresAt !== exp) await mergeIntegrationMetadata(db, gh.integrationId, { tokenExpiresAt: exp });
   }
   return { synced, errors, skipped: null };
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { SEVERITY_LABEL } from '@shared/constants';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
@@ -37,7 +38,7 @@ export function IncidentsPage() {
             role="tab"
             aria-selected={status === f.value}
             onClick={() => setStatus(f.value)}
-            className={cx('rounded-md px-3 py-1.5 text-sm', status === f.value ? 'bg-ink text-white' : 'text-ink-soft hover:bg-neutral-soft')}
+            className={cx('rounded-md px-3 py-1.5 text-sm', status === f.value ? 'bg-ink text-surface' : 'text-ink-soft hover:bg-neutral-soft')}
           >
             {f.label}
           </button>
@@ -64,7 +65,7 @@ export function IncidentsPage() {
               <tr key={i.id}>
                 <Td><Badge tone={i.severity === 'critical' || i.severity === 'high' ? 'fail' : i.severity === 'medium' ? 'warn' : 'neutral'}>{SEVERITY_LABEL[i.severity]}</Badge></Td>
                 <Td className="max-w-md">
-                  <p className="font-medium">{i.title}</p>
+                  <Link to={`/incidents/${i.id}`} className="font-medium hover:underline">{i.title}</Link>
                   <p className="text-xs text-ink-mute">{i.category}{i.relatedRunId ? ` · 관련 실행 #${i.relatedRunId}` : ''}</p>
                 </Td>
                 <Td>{i.projectName ?? <span className="text-ink-mute">전역</span>}</Td>
@@ -80,6 +81,7 @@ export function IncidentsPage() {
                     {i.status === 'open' && <Button onClick={() => act.mutate({ id: i.id, action: 'acknowledge' })}>확인</Button>}
                     {i.status !== 'resolved' && <Button onClick={() => act.mutate({ id: i.id, action: 'resolve' })}>해결</Button>}
                     {i.projectId && i.status !== 'resolved' && <Button variant="ghost" onClick={() => analyze.mutate(i.id)} loading={analyze.isPending && analyze.variables === i.id}>분석 요청</Button>}
+                    <Link to={`/incidents/${i.id}`} className="inline-flex h-8 items-center rounded-md px-2 text-label text-brand-ink hover:bg-sunken">상세·AI 분석</Link>
                   </div>
                 </Td>
               </tr>

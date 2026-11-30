@@ -15,6 +15,11 @@ import { NotificationsPage } from '@/pages/NotificationsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ReportPage } from '@/pages/ReportPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { AnomaliesPage } from '@/pages/AnomaliesPage';
+import { AnomalyDetailPage } from '@/pages/AnomalyDetailPage';
+import { IncidentDetailPage } from '@/pages/IncidentDetailPage';
+import { RunbooksPage } from '@/pages/RunbooksPage';
+import { IntegrationsPage } from '@/pages/IntegrationsPage';
 
 export function App() {
   const { session } = useSession();
@@ -29,6 +34,11 @@ export function App() {
           <Route path="projects/:id" element={<ProjectDetailPage />} />
           <Route path="runs" element={<RunsPage />} />
           <Route path="incidents" element={<IncidentsPage />} />
+          <Route path="incidents/:id" element={<IncidentDetailPage />} />
+          <Route path="anomalies" element={<AnomaliesPage />} />
+          <Route path="anomalies/:id" element={<AnomalyDetailPage />} />
+          <Route path="runbooks" element={<RunbooksPage />} />
+          <Route path="integrations" element={<IntegrationsPage />} />
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="publications" element={<PublicationsPage />} />
           <Route path="usage" element={<UsagePage />} />

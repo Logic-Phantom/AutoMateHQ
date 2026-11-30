@@ -153,6 +153,14 @@ export interface DailyReportDto {
   analysisKind: 'ai' | 'rule';
   analysis: string;
   isSample: boolean;
+  /** 2.0 운영 요약(예전 보고서에는 없음) */
+  ops?: {
+    yesterdayIncidents: { count: number; titles: string[] };
+    newAnomalies: { count: number; critical: number; titles: string[] };
+    pendingRecoveries: number;
+    healthDrops: { name: string; change: number; score: number | null }[];
+    expiring: { name: string; daysLeft: number | null }[];
+  };
 }
 export interface ReportItem {
   projectId: number;

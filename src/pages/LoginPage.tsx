@@ -6,6 +6,8 @@ import { Button, ErrorBox, Field, inputCls, Notice, SampleBanner } from '@/compo
 export function LoginPage() {
   const { session, login } = useSession();
   const [password, setPassword] = useState('');
+  // 기본으로 켜 둔다: 개인용 관제 화면이라 매번 비밀번호를 치지 않게(공용 PC에서는 끄고 로그인)
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -14,7 +16,7 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(password);
+      await login(password, remember);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -45,6 +47,13 @@ export function LoginPage() {
               <input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputCls} />
             )}
           </Field>
+          <div>
+            <label className="flex items-center gap-2 text-sm text-ink-soft">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} aria-describedby="remember-hint" />
+              이 기기에서 로그인 유지(90일, 사용할 때마다 연장)
+            </label>
+            <p id="remember-hint" className="mt-0.5 pl-6 text-xs text-ink-mute">입력값은 저장하지 않고 HttpOnly 세션 쿠키만 남깁니다. 공용 PC에서는 끄세요.</p>
+          </div>
           {error && <ErrorBox message={error} />}
           <Button type="submit" variant="primary" loading={busy} className="w-full">
             로그인

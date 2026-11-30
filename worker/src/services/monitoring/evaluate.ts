@@ -1,4 +1,5 @@
 import type { IncidentSeverity, ProjectStatus } from '../../../../shared/constants';
+import { ANOMALY_INCIDENT_PREFIX } from '../../../../shared/ops';
 import { all, bool, stmt, type Db, type DbStatement } from '../../lib/db';
 import { getIntegration } from '../../repositories/integrations';
 import { listProjects, listSources, type ProjectRow, type SourceRow } from '../../repositories/projects';
@@ -87,7 +88,8 @@ export async function evaluateAll(db: Db, now: Date, opts: { persist: boolean } 
       errorCode: x.error_code,
     }));
     const external = openIncidents
-      .filter((i) => i.project_id === p.id && !MANAGED_CATEGORIES.includes(i.category) && i.status === 'open')
+      // 이상 징후에서 만든 장애(ANOMALY_*)는 참고용이라 기존 상태 판정(NORMAL/FAILED/ATTENTION/UNKNOWN)에 넣지 않는다
+      .filter((i) => i.project_id === p.id && !MANAGED_CATEGORIES.includes(i.category) && !i.category.startsWith(ANOMALY_INCIDENT_PREFIX) && i.status === 'open')
       .map((i) => ({ severity: i.severity as IncidentSeverity, title: i.title, category: i.category }));
 
     const classification = classify({

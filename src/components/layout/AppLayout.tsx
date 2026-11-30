@@ -10,22 +10,29 @@ import {
   LogOut,
   Menu,
   Megaphone,
+  Radar,
+  Cable,
+  Wrench,
   Receipt,
   Settings,
   X,
 } from 'lucide-react';
 import { useSession } from '@/app/session';
 import { cx, SampleBanner } from '@/components/ui';
+import { post } from '@/lib/api';
 
 const NAV = [
   { to: '/', label: '대시보드', Icon: LayoutDashboard, end: true },
   { to: '/projects', label: '프로젝트', Icon: FolderGit2 },
   { to: '/runs', label: '실행 이력', Icon: Activity },
+  { to: '/anomalies', label: '이상 징후', Icon: Radar },
   { to: '/incidents', label: '장애 관리', Icon: AlertOctagon },
+  { to: '/runbooks', label: '복구 Runbook', Icon: Wrench },
   { to: '/maintenance', label: 'AI 유지보수', Icon: Bot },
   { to: '/publications', label: '콘텐츠 게시', Icon: Megaphone },
   { to: '/usage', label: '비용·사용량', Icon: Receipt },
   { to: '/notifications', label: '알림', Icon: Bell },
+  { to: '/integrations', label: '연동 관리', Icon: Cable },
   { to: '/settings', label: '연동 설정', Icon: Settings },
 ];
 
@@ -98,9 +105,20 @@ function Brand() {
 }
 
 function LogoutButton({ onLogout }: { onLogout: () => Promise<void> }) {
+  const { refresh } = useSession();
+  const logoutAll = async () => {
+    if (!window.confirm('로그인 유지 중인 모든 기기에서 로그아웃합니다. 계속할까요?')) return;
+    await post('/api/auth/logout-all').catch(() => undefined);
+    await refresh();
+  };
   return (
+    <>
     <button type="button" onClick={() => void onLogout()} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink-soft hover:bg-sunken hover:text-ink">
       <LogOut className="size-4" aria-hidden /> 로그아웃
     </button>
+    <button type="button" onClick={() => void logoutAll()} className="w-full rounded-md px-2.5 py-1 text-left text-xs text-ink-mute hover:bg-sunken hover:text-ink">
+      모든 기기 로그아웃
+    </button>
+    </>
   );
 }

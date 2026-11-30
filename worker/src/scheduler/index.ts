@@ -5,6 +5,12 @@ import { redact } from '../security/redact';
 import { syncGithubProjects } from '../services/github/service';
 import { evaluateAll } from '../services/monitoring/evaluate';
 import { dispatchInstantAlerts, runDailyReport } from '../services/reporting/daily';
+import { expireAnalyses, startAnalysis } from '../services/analysis/service';
+import { scanAnomalies } from '../services/anomaly/service';
+import { snapshotHealth } from '../services/health/service';
+import { integrationOverview } from '../services/integrations/health';
+import { anomalyEvents, dispatchOpsAlerts, expiryEvents, recoveryEvents } from '../services/ops/alerts';
+import { verifyRecoveries } from '../services/runbooks/service';
 
 /**
  * Cloudflare Cron(10분마다, UTC 기준) 한 번에 수행하는 작업.
@@ -46,9 +52,53 @@ export async function runScheduledTick(
     await step('dailyReport', () => runDailyReport(env, db, deps, { trigger: 'cron' }));
     await step('alerts', () => dispatchInstantAlerts(env, db, deps, transitions));
     if (new Date(scheduledTime).getUTCMinutes() < 10) await step('housekeeping', () => housekeeping(db, deps.now()));
+    // ---- AI Operations(2.0): 기존 단계 뒤에 독립 단계로 붙인다. 실패해도 위 단계에는 영향이 없다 ----
+    await runOpsSteps(env, deps, scheduledTime, step);
   } finally {
     await releaseLock(db, 'scheduler-tick', holder);
   }
   console.info('scheduler_tick', JSON.stringify(summary));
   return summary;
+}
+
+/**
+ * AI Operations 예약 처리. 무거운 작업은 시간대를 나눠 10분 tick마다 몰리지 않게 한다(D1·subrequest 한도).
+ * - 매 tick: 복구 결과 검증, 회신 시간 초과 분석 정리(대상이 없으면 쿼리 1~2개)
+ * - 30분마다(:20, :50): 규칙 기반 이상 징후 점검 → 심각 이상 징후는 장애 등록 + 규칙 기반 분석(AI 호출 없음, 최대 1건)
+ * - 1시간마다(:30): 건강 점수 스냅샷, 연동 만료 임박 알림
+ * AI(Routine) 분석은 예약 처리에서 자동 호출하지 않는다(사용자가 장애 상세에서 요청).
+ */
+export async function runOpsSteps(
+  env: Env,
+  deps: AppDeps,
+  scheduledTime: number,
+  step: (name: string, fn: () => Promise<unknown>) => Promise<void>,
+) {
+  const db = env.DB;
+  const minute = new Date(scheduledTime).getUTCMinutes();
+  await step('opsVerify', async () => {
+    const recoveries = await verifyRecoveries(db, deps.now());
+    const expired = await expireAnalyses(db, deps.now());
+    const alerted = recoveries.length ? await dispatchOpsAlerts(env, db, deps, recoveryEvents(recoveries)) : 0;
+    return { verified: recoveries.length, expiredAnalyses: expired, alerted };
+  });
+  if ((minute >= 20 && minute < 30) || (minute >= 50 && minute < 60)) {
+    await step('anomalies', async () => {
+      const r = await scanAnomalies(db, deps.now());
+      // D1 호출당 쿼리 한도를 고려해 tick당 1건만(나머지는 장애 상세에서 요청). 이 단계는 기존 단계 뒤에 돌아 기존 작업에 영향이 없다
+      for (const incidentId of r.incidentsCreated.slice(0, 1)) {
+        await startAnalysis(env, db, deps, incidentId, { useRoutine: false }, 'scheduler').catch(() => null);
+      }
+      const alerted = await dispatchOpsAlerts(env, db, deps, anomalyEvents(r.transitions));
+      return { detected: r.detected, opened: r.opened, resolved: r.resolved, incidents: r.incidentsCreated.length, alerted };
+    });
+  }
+  if (minute >= 30 && minute < 40) {
+    await step('health', async () => {
+      const h = await snapshotHealth(db, deps.now(), env.APP_TIMEZONE || 'Asia/Seoul');
+      const overview = await integrationOverview(env, db, deps.now());
+      const alerted = await dispatchOpsAlerts(env, db, deps, expiryEvents(overview.expiring));
+      return { snapshots: h.snapshots, drops: h.drops.length, expiring: overview.expiring.length, alerted };
+    });
+  }
 }

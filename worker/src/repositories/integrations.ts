@@ -119,6 +119,13 @@ export async function upsertSingletonIntegration(
   return res.meta.last_row_id;
 }
 
+/** metadata_json에 값을 덧붙인다(비밀 값은 넣지 않는다). */
+export async function mergeIntegrationMetadata(db: Db, id: number, patch: Record<string, unknown>): Promise<void> {
+  const row = await getIntegrationById(db, id);
+  if (!row) return;
+  await run(db, `UPDATE integrations SET metadata_json=? WHERE id=?`, JSON.stringify({ ...parseJson(row.metadata_json, {}), ...patch }), id);
+}
+
 export async function markIntegrationStatus(
   db: Db,
   id: number,

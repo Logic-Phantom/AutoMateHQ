@@ -10,6 +10,7 @@ import type { IncidentDto, ProjectDto, RunRow } from '@/types/api';
 import { Badge, Button, EmptyState, ErrorBox, ExternalLink, Loading, Modal, Notice, PageHeader, Panel, runTone, StatusBadge, Table, Td } from '@/components/ui';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { RunDurationChart } from '@/components/RunDurationChart';
+import { ProjectHealthPanel } from '@/components/ProjectHealthPanel';
 
 interface Detail {
   project: ProjectDto;
@@ -154,7 +155,7 @@ export function ProjectDetailPage() {
             <ul className="divide-y divide-line text-sm">
               {incidents.map((i) => (
                 <li key={i.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>{i.title}</span>
+                  <Link to={`/incidents/${i.id}`} className="hover:underline">{i.title}</Link>
                   <span className="flex shrink-0 gap-1">
                     <Badge tone={i.status === 'resolved' ? 'ok' : 'warn'}>{i.status}</Badge>
                     <Badge>{SEVERITY_LABEL[i.severity]}</Badge>
@@ -165,6 +166,8 @@ export function ProjectDetailPage() {
           )}
         </Panel>
       </div>
+
+      {p.isActive && <ProjectHealthPanel projectId={p.id} />}
 
       <Panel title="실행 소요 시간 추이" className="mt-4">
         <RunDurationChart runs={runs} />

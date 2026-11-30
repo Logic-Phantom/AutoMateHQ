@@ -32,7 +32,7 @@
 |---|---|
 | `src/` | React 대시보드(화면·차트). `@shared` 별칭으로 공용 상수·스키마 사용 |
 | `worker/src/routes` | HTTP 경계(입력 검증·인증·응답 형식) |
-| `worker/src/services/*` | 도메인 로직: github, heartbeat, kakao, claude, monitoring, incidents, reporting, publications, maintenance, usage |
+| `worker/src/services/*` | 도메인 로직: github, heartbeat, kakao, claude, monitoring, incidents, reporting, publications, maintenance, usage, **anomaly, analysis, runbooks, health, integrations, ops**(2.0) |
 | `worker/src/repositories` | D1 접근(감사 로그·설정·잠금·호출 제한·연동·프로젝트) |
 | `worker/src/security` | AES-GCM·HMAC·PBKDF2·세션/CSRF·마스킹 |
 | `worker/src/scheduler` | Cron 한 번에 하는 작업 묶음 |
@@ -70,6 +70,27 @@
 3. 잠금(`job_locks`) → 판정 → 보고서 JSON → 카카오 메시지(200자 이하 한 건)
 4. 토큰 갱신(필요 시) → 나에게 보내기 → 결과를 `daily_reports`·`notification_deliveries`에 기록
 5. 실패 시 다음 Cron에서 재시도(최대 3회). 재인증 필요·미설정은 즉시 종료 상태로 남김.
+
+## AI Operations(2.0)
+
+```text
+Monitoring(기존 판정) ─▶ Anomaly Detection(규칙, 30분) ─▶ Incident(심각만) ─▶ AI 분석(규칙 + Routine)
+   ─▶ Runbook 권장 ─▶ 사용자 승인 ─▶ 실행 ─▶ 복구 검증(다음 동기화) ─▶ 감사 로그
+```
+
+| 단계 | 모듈 | 기록 |
+|---|---|---|
+| 이상 징후 | `services/anomaly`(detector 순수 함수 + service) | `anomalies`·`anomaly_observations` |
+| 장애 연결 | `anomaly/service.linkIncident` → 기존 `raiseIncident`(fingerprint 공유) | `incidents`(category `ANOMALY_*`, 상태 판정에는 미반영) |
+| AI 분석 | `services/analysis`(collector·rules) + 기존 `startMaintenance`·결과 회신 | `ai_analyses` |
+| 복구 | `services/runbooks`(정의는 `shared/ops.ts`) + 기존 `rerunWorkflow` | `runbook_executions`, 감사 로그 |
+| 건강 점수 | `services/health` | `project_health_snapshots` |
+| 연동 관리 | `services/integrations/health` | 기존 `integrations.metadata_json`·`settings` |
+| 알림·요약 | `services/ops`(alerts·summary) | `notification_deliveries`(type `ops_alert`) |
+
+스케줄러(`scheduler/index.ts`의 `runOpsSteps`)는 기존 단계(동기화·판정·보고서·장애 알림·정리)가 끝난 뒤 독립 단계로 돈다: 매 tick 복구 검증·분석 시간 초과 정리, :20/:50 이상 징후 점검, :30 건강 점수 스냅샷·만료 알림. 각 단계 실패는 다른 단계와 기존 작업에 영향을 주지 않는다. 기존 SchedulerAlarm·잠금 구조는 바꾸지 않았다.
+
+자세히: [AI_ANALYSIS](AI_ANALYSIS.md) · [ANOMALY_DETECTION](ANOMALY_DETECTION.md) · [RUNBOOK](RUNBOOK.md) · [HEALTH_SCORE](HEALTH_SCORE.md) · [INTEGRATIONS](INTEGRATIONS.md)
 
 ## Mock(샘플) 모드 분리
 

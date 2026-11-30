@@ -65,6 +65,50 @@
   --radius-lg: 8px;
 }
 
+/*
+ * 다크 테마(2.0): 운영 관제용 near-black. OS 설정(prefers-color-scheme)을 따른다.
+ * 토큰 값만 바꾸므로 모든 화면·차트(var(--color-*) 참조)가 함께 바뀐다. 강조색은 같은 파랑 하나, 보라 없음.
+ */
+:root {
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0d0d0c;
+    --color-surface: #151514;
+    --color-sunken: #1c1c1a;
+    --color-line: #292926;
+    --color-line-strong: #3b3b37;
+    --color-ink: #ecebe6;
+    --color-ink-soft: #bcbab3;
+    --color-ink-mute: #918f88;
+
+    --color-brand: #2a78d6;
+    --color-brand-ink: #8fbef5;
+    --color-brand-soft: rgb(42 120 214 / 0.18);
+
+    --color-ok: #3db83d;
+    --color-ok-ink: #84d884;
+    --color-ok-soft: rgb(61 184 61 / 0.14);
+    --color-fail: #e0524a;
+    --color-fail-ink: #f2928c;
+    --color-fail-soft: rgb(224 82 74 / 0.15);
+    --color-warn: #e3a51c;
+    --color-warn-ink: #f2c662;
+    --color-warn-soft: rgb(227 165 28 / 0.15);
+    --color-neutral: #75736d;
+    --color-neutral-ink: #b4b2ab;
+    --color-neutral-soft: #222220;
+
+    --color-scrim: rgb(0 0 0 / 0.6);
+    --color-hover-wash: rgb(255 255 255 / 0.05);
+    --color-series1-wash: rgb(42 120 214 / 0.18);
+
+    --shadow-overlay: 0 8px 30px rgb(0 0 0 / 0.5);
+    --shadow-pop: 0 4px 16px rgb(0 0 0 / 0.45);
+  }
+}
+
 html,
 body {
   background: var(--color-canvas);

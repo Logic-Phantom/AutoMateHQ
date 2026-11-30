@@ -6,12 +6,14 @@ export interface SessionState {
   csrfToken: string | null;
   mode: 'live' | 'demo';
   passwordConfigured: boolean;
+  /** 이 기기에서 로그인 유지 중인지 */
+  persistent?: boolean;
 }
 
 interface SessionCtx {
   session: SessionState | null;
   refresh: () => Promise<void>;
-  login: (password: string) => Promise<void>;
+  login: (password: string, remember?: boolean) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -38,8 +40,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(
-    async (password: string) => {
-      const r = await post<{ csrfToken: string }>('/api/auth/login', { password });
+    async (password: string, remember = false) => {
+      const r = await post<{ csrfToken: string }>('/api/auth/login', { password, remember });
       setCsrfToken(r.csrfToken);
       await refresh();
     },

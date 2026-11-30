@@ -9,6 +9,7 @@ import type { IncidentTransition } from '../incidents/engine';
 import { recordNotification, sendKakaoMessages, type DeliveryResult } from '../kakao/service';
 import { evaluateAll } from '../monitoring/evaluate';
 import { buildDailyReport, renderKakaoMessages, type DailyReport } from './report';
+import { opsReportSection } from '../ops/summary';
 
 export const MAX_DAILY_ATTEMPTS = 3;
 
@@ -60,6 +61,11 @@ export async function generateReport(env: Env, db: Db, deps: AppDeps, reportDate
     );
     for (const r of rows) urls.set(r.id, r.external_url);
   }
+  // 운영 요약(이상 징후·복구 대기·점수 하락·만료 임박). 실패해도 기존 보고서는 그대로 보낸다
+  const ops = await opsReportSection(env, db, now).catch((err) => {
+    console.error('ops_report_section_failed', (err as Error)?.message ?? String(err));
+    return undefined;
+  });
   const report = buildDailyReport(evaluations, {
     reportDate,
     now,
@@ -68,6 +74,7 @@ export async function generateReport(env: Env, db: Db, deps: AppDeps, reportDate
     aiAnalysis: await latestAiAnalysis(db, now),
     isSample: env.APP_MODE === 'demo',
     runUrls: urls,
+    ops,
   });
   return { report, messages: renderKakaoMessages(report, now) };
 }

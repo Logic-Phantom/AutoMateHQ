@@ -80,6 +80,8 @@ export interface WorkflowApi {
 }
 
 export class GithubClient {
+  /** 마지막 응답의 `github-authentication-token-expiration` 헤더(만료일이 있는 PAT만 내려옴). 토큰 만료 관리에 쓴다. */
+  lastTokenExpiration: string | null = null;
   constructor(
     private readonly token: string,
     private readonly fetchFn: FetchFn,
@@ -103,6 +105,7 @@ export class GithubClient {
     } catch (err) {
       throw new GithubApiError('NETWORK_ERROR', null, `GitHub 연결 실패: ${redact((err as Error).message ?? '')}`);
     }
+    this.lastTokenExpiration = res.headers.get('github-authentication-token-expiration') ?? this.lastTokenExpiration;
     const text = await res.text();
     if (!res.ok) throw classifyGithubError(res.status, res.headers, text);
     return { data: (text ? JSON.parse(text) : {}) as T, status: res.status, headers: res.headers };
@@ -137,6 +140,15 @@ export class GithubClient {
   }
 
   /** 브랜치의 최근 커밋(최신순). since는 ISO 시각. */
+  /** run의 job·step 상태(로그 원문이 아닌 메타데이터만). 실패한 단계 이름을 찾는 데 쓴다. */
+  async listJobs(owner: string, repo: string, runId: number | string) {
+    return (
+      await this.request<{
+        jobs: { id: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null; html_url: string; steps?: { name: string; status: string; conclusion: string | null; number: number }[] }[];
+      }>('GET', `/repos/${enc(owner)}/${enc(repo)}/actions/runs/${enc(String(runId))}/jobs?per_page=30`)
+    ).data.jobs;
+  }
+
   async listCommits(owner: string, repo: string, opts: { branch?: string | null; since?: string; perPage?: number } = {}) {
     const qs = new URLSearchParams({ per_page: String(opts.perPage ?? 30) });
     if (opts.branch) qs.set('sha', opts.branch);

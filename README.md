@@ -9,6 +9,8 @@
 > 현재 상태(2026-11-16 12:45 KST): **운영 중** — https://automatehq.dlacoaud96.workers.dev
 > GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
 > 다음 작업은 바로 아래 **“다음 세션에서 이어서 하기”** 부터.
+>
+> **2.0(2026-11-30) — AI Operations 추가**: 이상 징후 사전 감지 · AI 장애 분석 Copilot · 복구 Runbook · 프로젝트 건강 점수 · 통합 연동/만료 관리 · 다크 테마 · 이 기기에서 로그인 유지. 코드는 `main`에 반영됐고 **운영 배포(원격 D1 migration 0002 + Worker 배포)는 아직 하지 않았다** → 아래 ‘2.0 운영 반영’ 참고.
 
 ## 다음 세션에서 이어서 하기
 
@@ -30,6 +32,24 @@
 - `.secrets/` 파일 자체를 복사할 필요는 없다. 값은 암호 관리자로 관리하고 메신저·클라우드 공유 폴더에 두지 않는다.
 - secret 등록은 `npx wrangler secret put NAME` 실행 후 프롬프트에 직접 붙여 넣는다. 셸 파이프는 끝에 개행이 붙을 수 있다.
 - (선택) Playwright E2E — `npx playwright install chromium`.
+
+### 0-1. 2.0 운영 반영(아직 안 함 — 사용자 확인 후)
+
+1. 원격 D1에 새 migration 적용(기존 테이블·데이터 변경 없음: 새 테이블 5개 + `admin_sessions.persistent` 컬럼 추가)
+
+```bash
+npx wrangler d1 migrations apply automatehq --remote
+```
+
+2. Worker 배포(`npm run deploy`는 빌드 → migration → 배포를 한 번에 한다)
+
+```bash
+npm run deploy
+```
+
+3. 대시보드에서 로그인 화면의 **‘이 기기에서 로그인 유지’**(기본 켬)로 한 번만 로그인 → 이후 90일, 쓸 때마다 연장되어 비밀번호를 다시 묻지 않는다. 비밀번호는 어디에도 저장하지 않는다.
+4. 연동 관리 화면에서 GitHub ‘연결 테스트’를 한 번 눌러 토큰 만료일(응답 헤더)을 채운다. 안 나오면 만료일(2027-02-13)을 직접 입력.
+5. 새 Secret·환경 변수는 없다. 기존 연동(GitHub·카카오·Routine) 설정도 바꿀 필요 없다.
 
 ### 1. 먼저 확인할 것(순서대로)
 
@@ -92,6 +112,12 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | AI 유지보수 | Claude Code Routine fire 어댑터(공식 계약), AUDIT/PROPOSE/DRAFT_PR 정책, 결과 회신(작업별 토큰), 테스트 미통과 PR은 “검토 필요”, 미연결 시 규칙 기반 점검 |
 | 비용·사용량 | GitHub Actions 실행 시간 막대 차트, ACTUAL/ESTIMATED/MANUAL/UNAVAILABLE 구분, 수동 기록 |
 | 보안 | 관리자 로그인(PBKDF2)·세션 쿠키·CSRF·호출 제한·AES-GCM·마스킹·감사 로그·보안 헤더 |
+| **이상 징후(2.0)** | 실행 시간 급증·증가 추세, 반복 실패·실패율 급증, 예약 지연·누락 반복, 게시 미확인·미확정·URL 없음·소요 증가, Heartbeat 지연·완료 미수신을 규칙 기반(중앙값·P95·MAD·표본 하한)으로 30분마다 감지. 기준 데이터 부족·수집 지연 구분, fingerprint로 중복 방지, 심각만 장애로 등록 |
+| **AI 장애 분석(2.0)** | 장애별 데이터 수집(실행·실패 job/step·커밋·유사 장애·게시·이력, 마스킹) → 규칙 기반 FACT/HYPOTHESIS/UNKNOWN 분석(항상) → Claude Routine 상세 분석(기존 fire·회신 계약 재사용). 회신 도착 전에는 ‘AI 완료’로 표시하지 않음, 이력 보존·비교 |
+| **복구 Runbook(2.0)** | 장애 유형별 11개 조치(LOW 점검·MEDIUM 재실행·HIGH 계획만), 사전 정의 Action Type만 실행, 승인 모달·idempotency·직전 상태 재검증, 실행 후 다음 동기화로 복구 성공/실패/미확인 검증, 감사 로그 |
+| **건강 점수(2.0)** | 성공률 30·예약 준수 25·결과물 완료 25·반복 장애 10·연동 신선도 10. 데이터 없는 항목은 평가 불가로 빼고 정규화, 7/14/30일, 하루 스냅샷·변화량 |
+| **연동 관리(2.0)** | GitHub(만료일 헤더 자동 확인·직접 입력·호출 한도·저장소 접근)·카카오(토큰 만료·갱신·발송)·Routine(호출·회신 대기)·Heartbeat·Webhook 상태, 30/14/7/3/1일 만료 단계 |
+| **대시보드(2.0)** | AI Operations KPI 8개 + AI Operations Summary·Anomaly Monitor·Recovery Center·Project Health·Integration Health, 다크 테마(OS 설정), 08:00 보고서에 운영 요약 1줄(200자 안에 들어갈 때만) |
 
 ## 기술 스택
 
@@ -101,7 +127,7 @@ Vitest · React Testing Library · Playwright · ESLint · Prettier · Wrangler
 
 ```text
 src/            React 대시보드 (pages, components, charts)
-worker/src/     Worker API: routes · services(github, heartbeat, kakao, claude, monitoring, incidents, reporting, publications, maintenance, usage) · security · scheduler
+worker/src/     Worker API: routes · services(github, heartbeat, kakao, claude, monitoring, incidents, reporting, publications, maintenance, usage, anomaly, analysis, runbooks, health, integrations, ops) · security · scheduler
 worker/migrations/  D1 스키마
 shared/         공용 상수 · Zod 스키마 · 프로젝트 등록 제안
 tests/          unit · integration(실제 migration + Node SQLite) · e2e(Playwright)
@@ -138,6 +164,11 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [아키텍처](docs/ARCHITECTURE.md) · [로컬 실행](docs/SETUP.md) · [배포](docs/DEPLOYMENT.md) · [보안](docs/SECURITY.md) · [운영 Runbook](docs/RUNBOOK.md)
 - [카카오 설정](docs/KAKAO_SETUP.md) · [GitHub 설정](docs/GITHUB_SETUP.md) · [Claude Routines](docs/CLAUDE_ROUTINES_SETUP.md) · [Heartbeat 연동](docs/HEARTBEAT_INTEGRATION.md)
 - [공식 문서 확인 기록](docs/INTEGRATION_REFERENCES.md)
+- 2.0: [AI 장애 분석](docs/AI_ANALYSIS.md) · [이상 징후 감지](docs/ANOMALY_DETECTION.md) · [복구 Runbook](docs/RUNBOOK.md#복구-runbook-시스템20) · [건강 점수](docs/HEALTH_SCORE.md) · [연동 관리](docs/INTEGRATIONS.md)
+
+## 메뉴(2.0)
+
+대시보드 · 프로젝트(건강 점수 열·상세 점수) · 실행 이력 · **이상 징후** · 장애 관리(→ **장애 상세: AI 분석·Runbook**) · **복구 Runbook** · AI 유지보수 · 콘텐츠 게시 · 비용·사용량 · 알림 · **연동 관리** · 연동 설정
 
 ## 기획서(슈퍼프롬프트) 검토 후 바꾼 점
 
@@ -155,6 +186,31 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 | 게시 상태 | Actions 성공 = 게시 성공으로 오해 | run과 publication 분리, 확인 출처(보고/검증) 표시 |
 | Webhook 서명 실패 기록 | 공격자가 delivery ID를 선점해 정상 이벤트를 “중복” 처리시킬 수 있음 | 서명 실패는 별도 provider 키로 기록 |
 | 디자인 | – | taste-skill 원칙 중 대시보드에 맞는 것(따뜻한 near-black·단일 파랑 강조·sharp 반경·헤어라인·절제된 모션·보라 금지)과 dataviz 검증 팔레트 적용. 2026-11-16 Impeccable·Hallmark 기준으로 재점검(토큰 외 색 금지·skeleton 로딩·포커스 링·이모지 아이콘 제거·빈 상태 안내) |
+
+## 2.0 슈퍼프롬프트 검토 후 바꾼 점(2026-11-30)
+
+| 기획서 | 문제 | 반영 |
+|---|---|---|
+| “정돈된 다크 테마, near-black 배경” | 현재 디자인 시스템은 밝은 테마(따뜻한 near-black은 글자색) | 토큰만 덮어쓰는 다크 테마를 OS 설정(`prefers-color-scheme`)으로 추가. 밝은 화면 사용자는 그대로 |
+| `runbook_definitions` 테이블 | DB 값만 바꿔도 새 조치가 생길 수 있음 | Runbook 정의는 코드(`shared/ops.ts`)에 두고 실행 기록만 D1에. 실행 가능한 Action Type이 코드 리뷰를 거친 것으로 제한됨 |
+| `integration_metadata` 테이블 | 기존 `integrations.metadata_json`과 중복 | 자동 확인 값은 metadata, 사용자 입력은 `settings` 재사용(새 테이블 없음) |
+| GitHub PAT 만료일은 사용자 입력 | GitHub가 응답 헤더 `github-authentication-token-expiration`로 알려 줌 | 헤더 자동 확인 + 없을 때만 사용자 입력 |
+| 이상 징후 → 장애 생성 | 경고까지 장애로 만들면 장애·알림 과다 | 심각만 자동 장애 등록, 경고는 사용자가 ‘장애로 등록’ |
+| 이상 징후 장애가 상태 판정에 섞임 | 기존 판정은 외부 high 장애를 FAILED로 봄 → 기존 판정이 바뀜 | `ANOMALY_*` 장애는 판정 입력에서 제외(기존 판정 그대로) |
+| 예약 미실행 → Workflow 수동 실행 | workflow_dispatch 호출기 없음·워크플로마다 입력값 다름 | ‘권장 조치’로만 표시(실행 버튼 없음) |
+| 실패 Job 로그 수집 | 로그 zip 다운로드는 용량·비밀 값 위험 | job·step 이름과 결론까지만 수집 |
+| 정기 보고서에 운영 요약 | 200자 제한 | 요약 1줄은 기존 정보(문제 프로젝트·분석)가 줄지 않을 때만 넣고 상세는 보고서 페이지 |
+| 모든 작업을 매 tick | D1 호출당 쿼리 한도·Cron 한도 | 기존 단계 뒤 독립 단계로: 복구 검증(매 tick)·이상 징후(30분)·건강 점수/만료(1시간). AI(Routine) 자동 호출 없음 |
+| 매번 비밀번호 입력(사용자 요청) | 비밀번호를 코드·브라우저에 저장하면 위험 | ‘이 기기에서 로그인 유지’: 90일 HttpOnly 세션(사용 시 연장) + 모든 기기 로그아웃. 비밀번호는 저장하지 않음 |
+
+## 테스트 결과(2026-11-30 Windows 로컬, 2.0)
+
+- `npm run typecheck` 통과 · `npm run lint` 통과(경고 0)
+- `npm test`: **131개 통과**(기존 84 + 신규 47: 이상 징후 판정·표본 부족·실행 시간·반복 실패·예약 누락/수집 지연·건강 점수·평가 불가·만료 단계·연동 상태·Runbook 위험도·중복 실행·fingerprint·알림 정책·보고서 200자, 통합: migration·장애/이상 징후 연결·중복 방지·AI 분석 요청/회신 저장·Runbook 승인/검증·건강 점수·연동 만료·인증/CSRF·스케줄러)
+- `npm run test:e2e`: **9개 통과**(기존 3 + 신규 6: 대시보드 AI Ops, 이상 징후→장애→AI 분석→Runbook 실행, 승인 모달, 건강 점수·연동 관리, Runbook 목록, 모바일 375px 가로 스크롤 없음)
+- `npm run build` 성공 · `wrangler deploy --dry-run` 성공(gzip 약 231 KiB, 이전 184 KiB)
+- 경고 구분: Vite ‘500 kB 넘는 청크’ 경고와 Prettier 경고(Windows 체크아웃 기준 78개 파일)는 **변경 전 커밋에도 있던 것**(원본 빌드로 확인). 이번 신규 파일은 Prettier 통과. 클라이언트 JS는 791 kB → 955 kB(gzip 233 → 278 kB)
+- 브라우저 확인: 샘플 모드 데스크톱 1440(다크)·모바일 375에서 대시보드·장애 상세 확인
 
 ## 테스트 결과(2026-11-16 맥 로컬)
 
@@ -199,6 +255,10 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
+- [x] 2.0 AI Operations 구현·테스트(2026-11-30, `main` 반영)
+- [ ] 2.0 운영 반영: 원격 D1 migration 0002 + Worker 배포(사용자 확인 후)
+- [ ] 2.0 배포 후 ‘이 기기에서 로그인 유지’로 1회 로그인, GitHub 연결 테스트로 토큰 만료일 확인
+- [ ] (선택) Claude Routine 프롬프트에 `analysis` 회신 필드 안내 추가(기존 루틴 수정이라 사용자 확인 필요) — 없어도 요약·발견 사항은 저장됨
 
 ## 작업 내역
 
@@ -275,3 +335,19 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - CloudRepo 쪽(별도 저장소): 백업 에이전트가 시작/완료/실패를 HMAC 서명으로 HQ에 보고(`src/core/agent/hq-reporter.ts`), 키는 Keychain에만 저장, `repovault hq set|status|test|clear` 명령 추가. CloudRepo 테스트 46개 통과(보고 테스트 4개 추가)
 - 검증: HQ typecheck·테스트 84개 통과(원격 변경 rebase 후), CloudRepo가 만드는 본문이 HQ `heartbeatSchema`를 통과하고 프리셋이 `projectInputSchema`를 통과함을 확인
 - 운영 연결: 대시보드 ‘직접 등록’으로 cloudrepo 등록(ID 12, 프리셋과 같은 값) → Heartbeat 키 발급 → Mac Keychain에 저장 → `hq test` 수신(202, ‘건너뜀’ 1건) 확인. Worker는 재배포하지 않음(프리셋 목록 반영은 다음 배포 때)
+
+### 2026-11-30 — 2.0 AI Operations
+- 슈퍼프롬프트(AI Automation HQ 2.0) 검토 → 기존 구조 분석 후 중복 없이 확장. 검토 결과 바꾼 점은 위 ‘2.0 슈퍼프롬프트 검토 후 바꾼 점’
+- **D1 migration `0002_ai_operations.sql`**: `anomalies`·`anomaly_observations`·`ai_analyses`·`runbook_executions`·`project_health_snapshots` + `admin_sessions.persistent`. 기존 migration·데이터 변경 없음, 진행 중 중복은 부분 unique index로 차단
+- **이상 징후**(`services/anomaly`): 12개 유형 규칙 기반 감지, 기준 데이터 부족·수집 지연·비정기 일정 오탐 방지, fingerprint·발생 횟수·탐지 이력, 확인/무시/해결(삭제 없음), 심각 → 장애 등록. 화면 `/anomalies`·`/anomalies/:id`
+- **AI 장애 분석**(`services/analysis`): 데이터 수집(실패 job/step·커밋 포함, 마스킹) → FACT/HYPOTHESIS/UNKNOWN 규칙 분석 → Routine 상세 분석(기존 `startMaintenance`·회신 API 재사용, 회신에 선택 필드 `analysis` 추가). 장애 상세 `/incidents/:id`에서 시작·진행·결과·이력·비교
+- **복구 Runbook**(`services/runbooks`, 정의 `shared/ops.ts`): 11개 조치, 위험 등급별 승인, 기존 재실행 절차 재사용, 복구 검증(스케줄러), 감사 로그. 화면 `/runbooks` + 장애 상세
+- **건강 점수**(`services/health`): 5개 항목·정규화·평가 데이터 부족, 7/14/30일, 시간별 스냅샷. 프로젝트 목록·상세·대시보드
+- **연동 관리**(`services/integrations`): 서비스별 상태·만료(30/14/7/3/1일)·GitHub 만료일 헤더 자동 확인/직접 입력. 화면 `/integrations`
+- **대시보드**: AI Operations KPI 8개 + 5개 영역, 다크 테마(OS 설정), 기존 레이아웃 유지
+- **알림**: 심각 이상 징후·복구 실패/미확인·AI 분석 완료(중요 장애)·만료 3일 이내만 카카오 즉시 알림(기존 쿨다운·dedupe 재사용), 08:00 보고서에 운영 요약 1줄(200자 유지)·보고서 페이지에 상세
+- **스케줄러**: 기존 SchedulerAlarm·잠금 유지, 기존 단계 뒤에 독립 단계 추가(복구 검증 매 tick, 이상 징후 :20/:50, 건강 점수·만료 :30)
+- **로그인 유지**(사용자 요청: 매번 비밀번호 입력 없이): 로그인 화면 ‘이 기기에서 로그인 유지’(기본 켬) → 90일 세션(사용 시 연장), ‘모든 기기 로그아웃’. 비밀번호는 코드·문서·브라우저에 저장하지 않음
+- 샘플 데이터에 이상 징후 사례(실행 시간 급증·반복 실패·게시 미확정) 추가, 로컬 샘플 모드 로그인 제한 완화(E2E 반복용, 운영은 15분 5회 유지)
+- 테스트: 단위·통합 131개, E2E 9개 통과. 문서 5종 추가(`AI_ANALYSIS`·`ANOMALY_DETECTION`·`HEALTH_SCORE`·`INTEGRATIONS`, `RUNBOOK`에 복구 Runbook 통합), `ARCHITECTURE`·`SECURITY` 갱신
+- 운영 배포는 하지 않음(원격 D1·Worker 변경은 사용자 확인 후)

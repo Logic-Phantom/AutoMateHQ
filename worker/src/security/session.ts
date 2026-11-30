@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono';
-import { getCookie } from 'hono/cookie';
+import { getCookie, setCookie } from 'hono/cookie';
 import type { Env } from '../env';
 import { first, run, type Db } from '../lib/db';
 import { forbidden, unauthorized } from '../lib/http';
@@ -7,10 +7,15 @@ import { randomToken, sha256Hex, timingSafeEqual } from './crypto';
 
 export const SESSION_COOKIE = 'hq_session';
 export const SESSION_TTL_HOURS = 12;
+/** "이 기기에서 로그인 유지"를 고른 세션의 수명. 사용할 때마다 이 길이로 연장(sliding)한다. */
+export const PERSISTENT_SESSION_DAYS = 90;
+/** 남은 수명이 이보다 짧아지면 연장한다(매 요청 DB 쓰기를 피하려고 하루 단위로만) */
+const RENEW_WHEN_REMAINING_DAYS = PERSISTENT_SESSION_DAYS - 1;
 
 export interface SessionInfo {
   csrfToken: string;
   expiresAt: string;
+  persistent: boolean;
 }
 
 export type AppVars = { session: SessionInfo | null; actor: string };
@@ -32,32 +37,56 @@ export function cookieOptions(url: string, maxAgeSeconds: number) {
   };
 }
 
-export async function createSession(db: Db, now: Date, ipHash: string | null) {
+export function sessionTtlSeconds(persistent: boolean): number {
+  return persistent ? PERSISTENT_SESSION_DAYS * 86400 : SESSION_TTL_HOURS * 3600;
+}
+
+export async function createSession(db: Db, now: Date, ipHash: string | null, persistent = false) {
   const token = randomToken(32);
   const csrfToken = randomToken(24);
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_HOURS * 3600_000).toISOString();
+  const expiresAt = new Date(now.getTime() + sessionTtlSeconds(persistent) * 1000).toISOString();
   await run(
     db,
-    `INSERT INTO admin_sessions (token_hash, csrf_token, created_at, expires_at, last_seen_at, ip_hash) VALUES (?,?,?,?,?,?)`,
+    `INSERT INTO admin_sessions (token_hash, csrf_token, created_at, expires_at, last_seen_at, ip_hash, persistent) VALUES (?,?,?,?,?,?,?)`,
     await sha256Hex(token),
     csrfToken,
     now.toISOString(),
     expiresAt,
     now.toISOString(),
     ipHash,
+    persistent ? 1 : 0,
   );
-  return { token, csrfToken, expiresAt };
+  return { token, csrfToken, expiresAt, persistent };
+}
+
+/**
+ * 장기 세션은 쓸 때마다 수명을 연장한다(하루에 한 번만 DB를 갱신). 쿠키도 같은 수명으로 다시 내려보낸다.
+ * 비밀번호는 어디에도 저장하지 않는다 — 브라우저에는 HttpOnly 세션 쿠키만 남는다.
+ */
+export async function renewPersistentSession(c: AppContext, token: string, session: SessionInfo, now: Date): Promise<SessionInfo> {
+  if (!session.persistent) return session;
+  const remainingMs = new Date(session.expiresAt).getTime() - now.getTime();
+  if (remainingMs > RENEW_WHEN_REMAINING_DAYS * 86400_000) return session;
+  const expiresAt = new Date(now.getTime() + sessionTtlSeconds(true) * 1000).toISOString();
+  await run(c.env.DB, `UPDATE admin_sessions SET expires_at=?, last_seen_at=? WHERE token_hash=?`, expiresAt, now.toISOString(), await sha256Hex(token));
+  setCookie(c, SESSION_COOKIE, token, cookieOptions(c.req.url, sessionTtlSeconds(true)));
+  return { ...session, expiresAt };
+}
+
+/** 모든 기기의 관리자 세션을 끝낸다(분실·공유 PC 대비). */
+export async function destroyAllSessions(db: Db): Promise<number> {
+  return (await run(db, `DELETE FROM admin_sessions`)).meta.changes;
 }
 
 export async function loadSession(db: Db, token: string | undefined, now: Date): Promise<SessionInfo | null> {
   if (!token) return null;
-  const row = await first<{ csrf_token: string; expires_at: string }>(
+  const row = await first<{ csrf_token: string; expires_at: string; persistent: number }>(
     db,
-    `SELECT csrf_token, expires_at FROM admin_sessions WHERE token_hash = ? AND expires_at > ?`,
+    `SELECT csrf_token, expires_at, persistent FROM admin_sessions WHERE token_hash = ? AND expires_at > ?`,
     await sha256Hex(token),
     now.toISOString(),
   );
-  return row ? { csrfToken: row.csrf_token, expiresAt: row.expires_at } : null;
+  return row ? { csrfToken: row.csrf_token, expiresAt: row.expires_at, persistent: row.persistent === 1 } : null;
 }
 
 export async function destroySession(db: Db, token: string | undefined) {
@@ -84,14 +113,17 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export function requireAdmin(nowFn: () => Date): MiddlewareHandler<{ Bindings: Env; Variables: AppVars }> {
   return async (c, next) => {
-    const session = await loadSession(c.env.DB, getCookie(c, SESSION_COOKIE), nowFn());
-    if (!session) throw unauthorized();
+    const token = getCookie(c, SESSION_COOKIE);
+    const now = nowFn();
+    let session = await loadSession(c.env.DB, token, now);
+    if (!session || !token) throw unauthorized();
     if (!SAFE_METHODS.has(c.req.method)) {
       const origin = c.req.header('origin');
       if (origin && !allowedOrigins(c.env, c.req.url).includes(origin)) throw forbidden('허용되지 않은 Origin입니다.');
       const csrf = c.req.header('x-csrf-token') ?? '';
       if (!timingSafeEqual(csrf, session.csrfToken)) throw forbidden('CSRF 토큰이 올바르지 않습니다.');
     }
+    session = await renewPersistentSession(c as AppContext, token, session, now);
     c.set('session', session);
     c.set('actor', 'admin');
     await next();

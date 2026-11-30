@@ -33,6 +33,7 @@ import {
   publicIntegration,
   upsertSingletonIntegration,
   keyRing,
+  mergeIntegrationMetadata,
 } from '../repositories/integrations';
 import {
   getProject,
@@ -46,6 +47,7 @@ import {
 } from '../repositories/projects';
 import { encryptSecret } from '../security/crypto';
 import { requireAdmin, type AppContext, type AppVars } from '../security/session';
+import { parseGithubExpiry } from '../services/integrations/health';
 import { GithubApiError, GithubClient } from '../services/github/client';
 import { checkWorkflowState, getGithubClient, recordGithubAuthError, rerunWorkflow, syncGithubProjects } from '../services/github/service';
 import { recentDeliveries } from '../services/github/webhook';
@@ -61,6 +63,11 @@ import { generateReport, getDailyReport, listDailyReports, runDailyReport, sendT
 import { addManualUsage, usageSummary } from '../services/usage/service';
 import { idParam, ok, parseJsonBody } from './helpers';
 import { OAUTH_STATE_COOKIE } from './public';
+import { opsRoutes } from './ops';
+import { runbooksFor } from '../../../shared/ops';
+import { listAnalyses } from '../services/analysis/service';
+import { listExecutions } from '../services/runbooks/service';
+import { toAnomalyDto, type AnomalyRow } from '../services/anomaly/service';
 
 export function adminRoutes(deps: AppDeps) {
   const app = new Hono<{ Bindings: Env; Variables: AppVars }>();
@@ -369,6 +376,7 @@ export function adminRoutes(deps: AppDeps) {
     try {
       const user = await client.getAuthenticatedUser();
       const rl = await client.rateLimit();
+      const tokenExpiresAt = parseGithubExpiry(client.lastTokenExpiration);
       await upsertSingletonIntegration(
         c.env,
         db,
@@ -377,7 +385,16 @@ export function adminRoutes(deps: AppDeps) {
           displayName: 'GitHub',
           status: 'connected',
           credentials: { token },
-          metadata: { login: user.login, tokenType: token.startsWith('github_pat_') ? 'fine-grained' : 'classic', rateLimit: rl.limit, tokenHint: `${token.slice(0, 11)}…` },
+          metadata: {
+            login: user.login,
+            tokenType: token.startsWith('github_pat_') ? 'fine-grained' : 'classic',
+            rateLimit: rl.limit,
+            rateLimitRemaining: rl.remaining,
+            rateLimitResetAt: new Date(rl.reset * 1000).toISOString(),
+            tokenHint: `${token.slice(0, 11)}…`,
+            tokenExpiresAt,
+            lastApiOkAt: now.toISOString(),
+          },
           verifiedAt: now.toISOString(),
           errorCode: null,
           errorMessage: null,
@@ -408,6 +425,14 @@ export function adminRoutes(deps: AppDeps) {
       const user = await gh.client.getAuthenticatedUser();
       const rl = await gh.client.rateLimit();
       await run(db, `UPDATE integrations SET status='connected', last_verified_at=?, last_error_code=NULL, last_error_message_safe=? WHERE id=?`, now.toISOString(), null, gh.integrationId);
+      // 만료일(응답 헤더)·호출 한도를 메타데이터에 갱신한다(비밀 값 아님)
+      await mergeIntegrationMetadata(db, gh.integrationId, {
+        rateLimit: rl.limit,
+        rateLimitRemaining: rl.remaining,
+        rateLimitResetAt: new Date(rl.reset * 1000).toISOString(),
+        lastApiOkAt: now.toISOString(),
+        ...(gh.client.lastTokenExpiration ? { tokenExpiresAt: parseGithubExpiry(gh.client.lastTokenExpiration) } : {}),
+      });
       return ok(c, { ok: true, login: user.login, rateLimit: rl });
     } catch (err) {
       if (err instanceof GithubApiError) {
@@ -436,7 +461,26 @@ export function adminRoutes(deps: AppDeps) {
     const row = await first<IncidentRow>(c.env.DB, `SELECT * FROM incidents WHERE id = ?`, id);
     if (!row) throw notFound();
     const jobs = await all(c.env.DB, `SELECT id, mode, status, routine_session_url, pull_request_url, created_at FROM maintenance_jobs WHERE incident_id = ? ORDER BY id DESC`, id);
-    return ok(c, { incident: toIncidentDto(row), maintenanceJobs: jobs });
+    // 2.0: 장애 상세에 AI 분석 이력·관련 Runbook·연결된 이상 징후·복구 실행 이력을 함께 준다(기존 필드는 그대로)
+    const [analyses, executions, anomalies, project, relatedRun] = await Promise.all([
+      listAnalyses(c.env.DB, id),
+      listExecutions(c.env.DB, { incidentId: id }),
+      all<AnomalyRow>(c.env.DB, `SELECT * FROM anomalies WHERE incident_id = ? ORDER BY id DESC`, id),
+      row.project_id ? first<{ id: number; name: string; repo_owner: string | null }>(c.env.DB, `SELECT id, name, repo_owner FROM projects WHERE id = ?`, row.project_id) : Promise.resolve(null),
+      row.related_run_id
+        ? first(c.env.DB, `SELECT id, status, workflow_name AS workflowName, started_at AS startedAt, external_url AS externalUrl, source_type AS sourceType, run_attempt AS runAttempt FROM runs WHERE id = ?`, row.related_run_id)
+        : Promise.resolve(null),
+    ]);
+    return ok(c, {
+      incident: toIncidentDto(row),
+      maintenanceJobs: jobs,
+      project,
+      relatedRun,
+      analyses,
+      executions,
+      anomalies: anomalies.map(toAnomalyDto),
+      runbooks: runbooksFor({ incidentCategory: row.category }),
+    });
   });
 
   const incidentTransition = (to: 'acknowledged' | 'resolved') => async (c: AppContext) => {
@@ -693,6 +737,9 @@ export function adminRoutes(deps: AppDeps) {
     const rows = await listAudit(c.env.DB, 200);
     return ok(c, (rows as Record<string, unknown>[]).map((r) => ({ ...r, safe_metadata_json: parseJson(r.safe_metadata_json, {}) })));
   });
+
+  // ====================== AI Operations ======================
+  app.route('/', opsRoutes(deps));
 
   return app;
 }

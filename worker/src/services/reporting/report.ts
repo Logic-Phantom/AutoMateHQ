@@ -2,6 +2,7 @@ import { KAKAO_TEXT_LIMIT, type ProjectStatus } from '../../../../shared/constan
 import { formatKoreanDateTime, formatLocalTime } from '../../lib/time';
 import { primaryReason, summarize } from '../monitoring/classifier';
 import type { ProjectEvaluation } from '../monitoring/evaluate';
+import type { OpsReportSection } from '../ops/summary';
 
 export interface ReportProjectItem {
   projectId: number;
@@ -26,6 +27,8 @@ export interface DailyReport {
   analysisKind: 'ai' | 'rule';
   analysis: string;
   isSample: boolean;
+  /** AI Operations 요약(2.0). 예전 보고서 JSON에는 없다 */
+  ops?: OpsReportSection;
 }
 
 export function buildDailyReport(
@@ -38,6 +41,7 @@ export function buildDailyReport(
     aiAnalysis?: string | null;
     isSample: boolean;
     runUrls?: Map<number, string | null>;
+    ops?: OpsReportSection;
   },
 ): DailyReport {
   const active = evaluations.filter((e) => e.project.is_active === 1);
@@ -63,6 +67,7 @@ export function buildDailyReport(
     normal: pick('NORMAL'),
     globalIssues: opts.globalIssues,
     isSample: opts.isSample,
+    ...(opts.ops ? { ops: opts.ops } : {}),
   };
   return opts.aiAnalysis
     ? { ...report, analysisKind: 'ai', analysis: opts.aiAnalysis }
@@ -106,7 +111,30 @@ function shortDateTime(now: Date, tz: string): string {
  * 정상 프로젝트 이름과 상세 원인은 버튼 링크(대시보드 보고서 페이지)에서 본다.
  * 200자를 넘으면 문제 프로젝트를 뒤에서부터 '외 N건'으로 접는다. 분석 줄은 남는 자리만큼 줄인다.
  */
+/** 운영 요약 한 줄(있을 때만). 예: ⚡ 이상 2 · 복구대기 1 · 점수하락 1 · 만료임박 1 */
+export function opsLine(ops: OpsReportSection | undefined): string | null {
+  if (!ops) return null;
+  const parts = [
+    ops.newAnomalies.count ? `이상 ${ops.newAnomalies.count}` : '',
+    ops.pendingRecoveries ? `복구대기 ${ops.pendingRecoveries}` : '',
+    ops.healthDrops.length ? `점수하락 ${ops.healthDrops.length}` : '',
+    ops.expiring.length ? `만료임박 ${ops.expiring.length}` : '',
+  ].filter(Boolean);
+  return parts.length ? `⚡ ${parts.join(' · ')}` : null;
+}
+
+/**
+ * 운영 요약 줄은 남는 자리가 있을 때만 넣는다: 넣었을 때 문제 프로젝트 표시 개수나 분석 줄이 줄어들면 빼고 보낸다(기존 보고 형식 우선).
+ */
 export function renderKakaoMessages(r: DailyReport, now: Date): string[] {
+  const extra = opsLine(r.ops);
+  const base = renderCore(r, now, null);
+  if (!extra) return [base.text];
+  const withOps = renderCore(r, now, extra);
+  return [withOps.shown === base.shown && withOps.hasAnalysis === base.hasAnalysis && withOps.compact === base.compact ? withOps.text : base.text];
+}
+
+function renderCore(r: DailyReport, now: Date, extraLine: string | null): { text: string; shown: number; hasAnalysis: boolean; compact: boolean } {
   const c = r.counts;
   const head = `${r.isSample ? '[샘플] ' : ''}🤖 HQ 운영 보고 · ${shortDateTime(now, r.timezone)}`;
   const problems = c.FAILED + c.ATTENTION;
@@ -116,6 +144,7 @@ export function renderKakaoMessages(r: DailyReport, now: Date): string[] {
       : [`🔴 실패 ${c.FAILED}`, `🟡 확인 ${c.ATTENTION}`, `🟢 정상 ${c.NORMAL}`, ...(c.UNKNOWN ? [`⚪ 미확인 ${c.UNKNOWN}`] : [])].join(' · '),
   ];
   if (r.globalIssues.length) status.push(`⚠️ ${clip(r.globalIssues.join(' / '), 40)}`);
+  if (extraLine) status.push(extraLine);
 
   const problemList = [...r.failed.map((x) => ['🔴', x] as const), ...r.attention.map((x) => ['🟡', x] as const)];
   // 자세히: 이름 + 원인 한 줄(아이콘이 이미 실패를 뜻하므로 '최근 실행 실패:' 머리말은 뺀다). 짧게: 이름만
@@ -147,9 +176,9 @@ export function renderKakaoMessages(r: DailyReport, now: Date): string[] {
   for (const needAnalysis of [true, false]) {
     for (const [items, shown] of tries) {
       const out = compose(items, shown);
-      if (fits(out, needAnalysis)) return [out.text];
+      if (fits(out, needAnalysis)) return { text: out.text, shown, hasAnalysis: out.hasAnalysis, compact: items === compact };
     }
   }
   const last = compose(compact, 0);
-  return [clip(last.text, KAKAO_TEXT_LIMIT)];
+  return { text: clip(last.text, KAKAO_TEXT_LIMIT), shown: 0, hasAnalysis: false, compact: true };
 }

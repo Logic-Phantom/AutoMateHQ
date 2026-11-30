@@ -10,11 +10,13 @@ import {
   clientKey,
   cookieOptions,
   createSession,
+  destroyAllSessions,
   destroySession,
   isLocalRequest,
   loadSession,
+  renewPersistentSession,
   SESSION_COOKIE,
-  SESSION_TTL_HOURS,
+  sessionTtlSeconds,
   type AppContext,
   type AppVars,
 } from '../security/session';
@@ -26,6 +28,8 @@ import { handleMaintenanceCallback } from '../services/maintenance/service';
 import { runScheduledTick } from '../scheduler';
 import { OidcError, verifyGithubOidc } from '../security/oidc';
 import { parseJsonBody, ok } from './helpers';
+import { applyRoutineCallback } from '../services/analysis/service';
+import { dispatchOpsAlerts } from '../services/ops/alerts';
 
 export const OAUTH_STATE_COOKIE = 'hq_oauth_state';
 
@@ -55,8 +59,10 @@ export function publicRoutes(deps: AppDeps) {
       throw new AppError(403, 'FORBIDDEN', '허용되지 않은 Origin입니다.');
     }
     const key = await clientKey(c);
-    if (!(await rateLimit(c.env.DB, `login:${key}`, 5, 15 * 60, now))) throw tooMany('로그인 시도가 너무 많습니다. 15분 후 다시 시도하세요.');
-    const { password } = await parseJsonBody(c, loginSchema);
+    // 운영은 15분에 5회. 로컬 샘플 모드(비밀번호 demo, 별도 D1)만 E2E 반복 실행을 위해 넉넉하게 둔다
+    const loginLimit = c.env.APP_MODE === 'demo' && isLocalRequest(c.req.url) ? 200 : 5;
+    if (!(await rateLimit(c.env.DB, `login:${key}`, loginLimit, 15 * 60, now))) throw tooMany('로그인 시도가 너무 많습니다. 15분 후 다시 시도하세요.');
+    const { password, remember } = await parseJsonBody(c, loginSchema);
     let valid = await verifyPassword(password, c.env.ADMIN_PASSWORD_HASH);
     if (!c.env.ADMIN_PASSWORD_HASH) {
       // 샘플 모드 + 로컬 접속에서만 개발용 비밀번호 'demo'를 허용한다. 운영 모드에서는 비밀번호 설정이 필수.
@@ -67,10 +73,11 @@ export function publicRoutes(deps: AppDeps) {
       await audit(c.env.DB, now, 'anonymous', 'auth.login_failed', 'session', null, {});
       throw new AppError(401, 'INVALID_CREDENTIALS', '비밀번호가 올바르지 않습니다.');
     }
-    const session = await createSession(c.env.DB, now, key);
-    setCookie(c, SESSION_COOKIE, session.token, cookieOptions(c.req.url, SESSION_TTL_HOURS * 3600));
-    await audit(c.env.DB, now, 'admin', 'auth.login', 'session', null, {});
-    return ok(c, { csrfToken: session.csrfToken, expiresAt: session.expiresAt, mode: c.env.APP_MODE });
+    const persistent = remember === true;
+    const session = await createSession(c.env.DB, now, key, persistent);
+    setCookie(c, SESSION_COOKIE, session.token, cookieOptions(c.req.url, sessionTtlSeconds(persistent)));
+    await audit(c.env.DB, now, 'admin', 'auth.login', 'session', null, { persistent });
+    return ok(c, { csrfToken: session.csrfToken, expiresAt: session.expiresAt, persistent, mode: c.env.APP_MODE });
   });
 
   app.post('/api/auth/logout', async (c) => {
@@ -82,12 +89,29 @@ export function publicRoutes(deps: AppDeps) {
     return ok(c, { loggedOut: true });
   });
 
+  // 모든 기기 로그아웃(분실·공유 PC 대비). 현재 세션의 CSRF 토큰이 있어야 한다.
+  app.post('/api/auth/logout-all', async (c) => {
+    const now = deps.now();
+    const session = await loadSession(c.env.DB, getCookie(c, SESSION_COOKIE), now);
+    if (!session) throw new AppError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
+    if (c.req.header('x-csrf-token') !== session.csrfToken) throw new AppError(403, 'FORBIDDEN', 'CSRF 토큰이 올바르지 않습니다.');
+    const ended = await destroyAllSessions(c.env.DB);
+    deleteCookie(c, SESSION_COOKIE, { path: '/' });
+    await audit(c.env.DB, now, 'admin', 'auth.logout_all', 'session', null, { ended });
+    return ok(c, { ended });
+  });
+
   app.get('/api/auth/session', async (c) => {
-    const session = await loadSession(c.env.DB, getCookie(c, SESSION_COOKIE), deps.now());
+    const now = deps.now();
+    const token = getCookie(c, SESSION_COOKIE);
+    let session = await loadSession(c.env.DB, token, now);
+    // 장기 세션은 대시보드를 열 때마다 수명을 연장해, 계속 쓰는 기기에서는 비밀번호를 다시 묻지 않는다
+    if (session && token) session = await renewPersistentSession(c, token, session, now);
     return ok(c, {
       authenticated: Boolean(session),
       csrfToken: session?.csrfToken ?? null,
       expiresAt: session?.expiresAt ?? null,
+      persistent: session?.persistent ?? false,
       mode: c.env.APP_MODE,
       passwordConfigured: Boolean(c.env.ADMIN_PASSWORD_HASH) || (c.env.APP_MODE === 'demo' && isLocalRequest(c.req.url)),
     });
@@ -142,7 +166,17 @@ export function publicRoutes(deps: AppDeps) {
     const body = await parseJsonBody(c, maintenanceCallbackSchema);
     const bearer = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? null;
     const verdict = await handleMaintenanceCallback(c.env.DB, now, bearer, body);
-    return ok(c, { status: verdict.status, flags: verdict.flags });
+    // AI 장애 분석과 연결된 작업이면 분석 결과를 채우고(이때만 ‘AI 분석 완료’), 중요 장애면 알린다
+    const analysis = await applyRoutineCallback(c.env.DB, now, body.jobId, verdict, body);
+    if (analysis?.status === 'ai_completed') {
+      const inc = await first<{ title: string; severity: string; project_id: number | null }>(c.env.DB, `SELECT title, severity, project_id FROM incidents WHERE id=?`, analysis.incidentId);
+      if (inc && (inc.severity === 'high' || inc.severity === 'critical')) {
+        await dispatchOpsAlerts(c.env, c.env.DB, deps, [
+          { dedupeKey: `analysis:${analysis.analysisId}`, line: `🧠 AI 분석 완료: ${inc.title}`, severity: 'CRITICAL', projectId: inc.project_id, once: true },
+        ]).catch(() => 0);
+      }
+    }
+    return ok(c, { status: verdict.status, flags: verdict.flags, ...(analysis ? { analysisId: analysis.analysisId, analysisStatus: analysis.status } : {}) });
   });
 
   // ---------- Kakao OAuth callback ----------

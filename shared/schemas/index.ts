@@ -10,6 +10,7 @@ import {
   PUBLICATION_STAGES,
   VALUE_SOURCES,
 } from '../constants';
+import { routineAnalysisSchema } from '../ops';
 
 const httpsUrl = z
   .string()
@@ -88,7 +89,11 @@ export type ProjectInput = z.infer<typeof projectBaseSchema>;
 
 export const projectPatchSchema = projectBaseSchema.partial().omit({ projectKey: true });
 
-export const loginSchema = z.object({ password: z.string().min(1).max(200) });
+export const loginSchema = z.object({
+  password: z.string().min(1).max(200),
+  /** 이 기기에서 로그인 유지(장기 세션). 기본은 기존과 같은 12시간 세션 */
+  remember: z.boolean().optional(),
+});
 
 export const rerunSchema = z.object({
   confirm: z.literal('RERUN'),
@@ -178,6 +183,8 @@ export const maintenanceCallbackSchema = z.object({
     )
     .max(50)
     .optional(),
+  /** AI 장애 분석 요청(job이 분석과 연결된 경우)의 구조화 결과. 선택 항목이라 기존 회신 형식도 그대로 받는다 */
+  analysis: routineAnalysisSchema.optional(),
 });
 
 export const maintenanceDecisionSchema = z.object({

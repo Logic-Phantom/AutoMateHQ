@@ -7,6 +7,7 @@ import { get, errorMessage } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
 import type { OverviewDto, RunRow } from '@/types/api';
 import { CHART, ChartTooltip, Legend, RunStrip, SegmentedBar, Sparkline, STATUS_COLOR, STRIP_LEGEND, type StripCell } from '@/components/charts';
+import { OpsKpiRow, OpsSections } from '@/components/OpsDashboard';
 import { Badge, Button, EmptyState, ErrorBox, ExternalLink, integrationTone, Loading, PageHeader, Panel, runTone, STATUS_META, StatusBadge, cx } from '@/components/ui';
 
 interface StatsDto {
@@ -86,7 +87,10 @@ export function OverviewPage() {
         <StatTile label="24시간 실패" value={d.kpi.failures24h} sub={`14일 합계 ${fail14}회`} trend={failTrend} trendLabel="최근 14일 일별 실패 수" trendColor={CHART.critical} />
       </div>
 
-      {/* 2행: 14일 추이 차트 + 사이드 */}
+      {/* 2행(2.0): AI Operations 지표 — 건강 점수·이상 징후·장애·AI 분석·복구·연동 만료 */}
+      <OpsKpiRow />
+
+      {/* 3행: 14일 추이 차트 + 사이드 */}
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <Panel title="최근 14일 실행 결과" className="lg:col-span-2" actions={<Legend items={[{ label: '성공', color: CHART.good }, { label: '실패', color: CHART.critical }, { label: '기타(취소·건너뜀·진행)', color: CHART.neutral }]} />}>
           {stats.isLoading ? (
@@ -177,7 +181,10 @@ export function OverviewPage() {
         )}
       </Panel>
 
-      {/* 4행: 장애·타임라인·예정 */}
+      {/* AI Operations 영역: 분석 요약 · 이상 징후 · 복구 대기 · 건강 점수 · 연동 상태 */}
+      <OpsSections />
+
+      {/* 장애·타임라인·예정 */}
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <Panel title="미해결 장애" actions={<Link to="/incidents" className="text-xs text-brand-ink hover:underline">전체</Link>}>
           {d.openIncidents.length === 0 ? (
@@ -187,7 +194,7 @@ export function OverviewPage() {
               {d.openIncidents.map((i) => (
                 <li key={i.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="min-w-0">
-                    <p className="line-clamp-2 font-medium">{i.title}</p>
+                    <Link to={`/incidents/${i.id}`} className="line-clamp-2 font-medium hover:underline">{i.title}</Link>
                     <p className="tabular text-xs text-ink-mute">최근 {fmtRelative(i.lastSeenAt)} · 반복 {i.occurrenceCount}회</p>
                   </div>
                   <Badge tone={i.severity === 'high' || i.severity === 'critical' ? 'fail' : 'warn'}>{SEVERITY_LABEL[i.severity]}</Badge>

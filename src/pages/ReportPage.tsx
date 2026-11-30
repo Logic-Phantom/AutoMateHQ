@@ -91,6 +91,25 @@ export function ReportPage() {
             <p className="text-sm whitespace-pre-wrap">{r.report.analysis}</p>
             {r.report.globalIssues.length > 0 && <p className="mt-2 text-xs text-warn-ink">전역 이슈: {r.report.globalIssues.join(' / ')}</p>}
           </Panel>
+          {r.report.ops && (
+            <Panel title="AI Operations 요약">
+              <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[10rem_1fr]">
+                <dt className="text-ink-mute">어제 주요 장애</dt>
+                <dd>{r.report.ops.yesterdayIncidents.count}건{r.report.ops.yesterdayIncidents.titles.length ? ` — ${r.report.ops.yesterdayIncidents.titles.join(' / ')}` : ''}</dd>
+                <dt className="text-ink-mute">신규 이상 징후(24시간)</dt>
+                <dd>
+                  {r.report.ops.newAnomalies.count}건(심각 {r.report.ops.newAnomalies.critical}){r.report.ops.newAnomalies.titles.length ? ` — ${r.report.ops.newAnomalies.titles.join(' / ')}` : ''}{' '}
+                  <Link to="/anomalies" className="text-brand-ink hover:underline">이상 징후</Link>
+                </dd>
+                <dt className="text-ink-mute">미해결 복구 작업</dt>
+                <dd>{r.report.ops.pendingRecoveries}건 <Link to="/runbooks" className="text-brand-ink hover:underline">Runbook</Link></dd>
+                <dt className="text-ink-mute">건강 점수 하락</dt>
+                <dd>{r.report.ops.healthDrops.length ? r.report.ops.healthDrops.map((h) => `${h.name} ${h.change}점(현재 ${h.score ?? '-'})`).join(', ') : '없음'}</dd>
+                <dt className="text-ink-mute">만료 예정 연동</dt>
+                <dd>{r.report.ops.expiring.length ? r.report.ops.expiring.map((e) => `${e.name} ${e.daysLeft}일`).join(', ') : '없음'} <Link to="/integrations" className="text-brand-ink hover:underline">연동 관리</Link></dd>
+              </dl>
+            </Panel>
+          )}
           <Section status="FAILED" items={r.report.failed} />
           <Section status="ATTENTION" items={r.report.attention} />
           <Section status="UNKNOWN" items={r.report.unknown} />

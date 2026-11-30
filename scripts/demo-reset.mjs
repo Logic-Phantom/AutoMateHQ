@@ -32,6 +32,9 @@ const projects = [
 
 const sql = [
   // 외래 키 순서: 참조하는 쪽부터 지운다
+  // 2.0 테이블(참조하는 쪽부터)
+  'DELETE FROM anomaly_observations; DELETE FROM runbook_executions; DELETE FROM ai_analyses; DELETE FROM anomalies; DELETE FROM project_health_snapshots;',
+  "DELETE FROM settings WHERE key = 'anomaly_last_scan';",
   'DELETE FROM run_events; DELETE FROM rerun_requests; DELETE FROM maintenance_jobs; DELETE FROM incidents; DELETE FROM runs; DELETE FROM publications;',
   'DELETE FROM usage_records; DELETE FROM daily_reports; DELETE FROM notification_deliveries;',
   'DELETE FROM project_secrets; DELETE FROM project_sources; DELETE FROM projects; DELETE FROM audit_logs; DELETE FROM integrations;',
@@ -82,7 +85,11 @@ for (let d = 1; d <= 13; d++) {
 // 오늘
 addRun(1, 'success', m7 - 2, 9, { stage: 'published' });
 const failRun = addRun(2, 'failure', m7 - 1, 3, { code: 'FAILURE', msg: 'GitHub Actions failure — 게시 API 응답 401' });
-addRun(3, 'success', m7 - 8, 4);
+// 3번(반도체)은 오늘 실행이 평소(5~10분)보다 훨씬 오래 걸림 → 이상 징후 ‘실행 시간 급증’ 샘플
+addRun(3, 'success', m7 - 8, 41);
+// 2번(인스타)은 최근 5회 중 3회 실패 → 이상 징후 ‘반복 실패’ 샘플
+addRun(2, 'failure', m7 + 1440 - 30, 3, { code: 'FAILURE', msg: 'GitHub Actions failure — 게시 API 응답 401' });
+addRun(2, 'failure', m7 + 2 * 1440 - 30, 3, { code: 'FAILURE', msg: 'GitHub Actions failure — 게시 API 응답 401' });
 // 4번(청약)은 오늘 실행 없음 → 미실행 의심
 addRun(5, 'success', m7 - 7, 3);
 addRun(6, 'success', 300, 2, { trigger: 'pull_request', wf: 'ci' });
@@ -95,6 +102,9 @@ sql.push(
    VALUES (1, 'youtube', 'sample-short-today', '[샘플] 오늘의 기묘한 기록', 'published', ${q(iso(m7 - 5))}, ${q(iso(m7 - 8))}, ${q(iso(m7 - 10))}, NULL, 'heartbeat_reported', ${q(iso(m7))}, ${q(iso(m7 - 10))});`,
   `INSERT INTO publications (project_id, platform, content_key, title, status, generated_at, upload_started_at, failed_stage, error_code, safe_error_message, verification_status, created_at, updated_at)
    VALUES (2, 'instagram', 'sample-card-today', '[샘플] 오늘의 카드뉴스', 'failed', ${q(iso(m7 - 2))}, ${q(iso(m7 - 3))}, 'uploading', 'IG_401', '게시 API 401 — 게시 여부 확인 필요', 'unverified', ${q(iso(m7))}, ${q(iso(m7 - 4))});`,
+  // 생성 완료 후 9시간째 게시 단계가 확정되지 않은 콘텐츠 → 이상 징후 ‘게시 상태 장시간 미확정’ 샘플
+  `INSERT INTO publications (project_id, platform, content_key, title, status, generated_at, verification_status, created_at, updated_at)
+   VALUES (1, 'youtube', 'sample-short-stuck', '[샘플] 업로드 대기 중인 쇼츠', 'generated', ${q(iso(540))}, 'unverified', ${q(iso(560))}, ${q(iso(540))});`,
   `INSERT INTO maintenance_jobs (project_id, mode, status, analysis_kind, summary, findings_json, started_at, completed_at, approval_state, created_at, updated_at)
    VALUES (6, 'AUDIT', 'rule_based_done', 'rule_based', '[샘플] Claude Code 연결 필요: 규칙 기반 점검 결과만 기록했습니다.', '[{"title":"최근 14일 실패 1회 / 2회 (50%)","severity":"high"},{"title":"오류 코드 FAILURE: 1회","severity":"info"}]', ${q(iso(30))}, ${q(iso(30))}, 'not_required', ${q(iso(30))}, ${q(iso(30))});`,
   `INSERT INTO usage_records (project_id, provider, metric_name, metric_value, unit, amount, currency, value_source, period_start, period_end, recorded_at, metadata_json)

@@ -8,12 +8,16 @@ import type { ProjectPreset } from '@shared/presets';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtRelative } from '@/lib/format';
 import type { ProjectDto } from '@/types/api';
+import type { HealthSummaryDto, ProjectHealthDto } from '@/types/ops';
+import { HealthBadge } from '@/components/ops';
 import { Badge, Button, EmptyState, ErrorBox, inputCls, Loading, Modal, PageHeader, Panel, StatusBadge, Table, Td } from '@/components/ui';
 import { EMPTY_PROJECT, ProjectForm } from '@/components/projects/ProjectForm';
 
 export function ProjectsPage() {
   const qc = useQueryClient();
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectDto[]>('/api/projects') });
+  const health = useQuery({ queryKey: ['health-scores', 14], queryFn: () => get<{ summary: HealthSummaryDto; projects: ProjectHealthDto[] }>('/api/health-scores?days=14') });
+  const healthBy = new Map((health.data?.projects ?? []).map((h) => [h.projectId, h]));
   const presets = useQuery({ queryKey: ['presets'], queryFn: () => get<(ProjectPreset & { alreadyRegistered: boolean })[]>('/api/projects/presets') });
   const [creating, setCreating] = useState<ProjectInput | null>(null);
   const [showPresets, setShowPresets] = useState(false);
@@ -83,7 +87,7 @@ export function ProjectsPage() {
             {!projects.data?.length && '"기존 저장소에서 추가"로 지금까지 만든 자동화 저장소를 빠르게 등록할 수 있습니다.'}
           </EmptyState>
         ) : (
-          <Table head={['프로젝트', '상태', '모니터링', '일정', '저장소', '마지막 동기화']}>
+          <Table head={['프로젝트', '상태', '건강 점수(14일)', '모니터링', '일정', '저장소', '마지막 동기화']}>
             {filtered.map((p) => (
               <tr key={p.id} className={p.isActive ? '' : 'opacity-60'}>
                 <Td>
@@ -91,6 +95,7 @@ export function ProjectsPage() {
                   <div className="text-xs text-ink-mute">{p.projectKey} · {CATEGORY_LABEL[p.category as ProjectCategory]}</div>
                 </Td>
                 <Td>{p.isActive ? <StatusBadge status={p.status} /> : <Badge>비활성</Badge>}</Td>
+                <Td>{healthBy.get(p.id) ? <HealthBadge score={healthBy.get(p.id)!.score} grade={healthBy.get(p.id)!.grade} change={healthBy.get(p.id)!.change} reason={healthBy.get(p.id)!.insufficientReason} /> : <span className="text-xs text-ink-mute">{p.isActive ? (health.isLoading ? '…' : '-') : '-'}</span>}</Td>
                 <Td className="text-ink-soft">
                   {MONITORING_MODE_LABEL[p.monitoringMode as MonitoringMode]}
                   {p.hasHeartbeat && <Badge tone="brand">Heartbeat</Badge>}

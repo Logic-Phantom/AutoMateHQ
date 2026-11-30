@@ -1,0 +1,94 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// AI Operations 핵심 흐름(샘플 모드: 별도 로컬 D1, 외부 API 호출 없음 = Mock 환경)
+async function login(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('비밀번호').fill('demo');
+  await page.getByRole('button', { name: '로그인' }).click();
+  await expect(page.getByRole('heading', { name: '운영 현황' })).toBeVisible();
+}
+
+test.describe('AI Operations 흐름(샘플 모드)', () => {
+  test.beforeEach(async ({ page }) => login(page));
+
+  test('대시보드에 AI Operations 지표와 영역이 보인다', async ({ page }) => {
+    await expect(page.getByRole('region', { name: 'AI Operations 지표' })).toBeVisible();
+    await expect(page.getByText('평균 건강 점수')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Anomaly Monitor' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recovery Center' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Project Health' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Integration Health' })).toBeVisible();
+  });
+
+  test('이상 징후 → 장애 상세 → AI 분석 → Runbook 승인 모달 → 실행 결과', async ({ page }) => {
+    await page.getByRole('link', { name: '이상 징후' }).first().click();
+    await expect(page.getByRole('heading', { name: '이상 징후' })).toBeVisible();
+    const spike = page.getByRole('link', { name: /실행 시간이 평소의/ }).first();
+    await expect(spike).toBeVisible({ timeout: 20_000 }); // 샘플 모드는 첫 조회 때 점검을 돌린다
+    await spike.click();
+    await expect(page.getByText('기준값과 현재값')).toBeVisible();
+    // 심각 이상 징후는 이미 장애로 연결돼 있다
+    await page.getByRole('link', { name: /관련 장애 #\d+/ }).click();
+    await expect(page.getByText('AI 장애 분석')).toBeVisible();
+
+    // AI 분석: 샘플 모드는 Routine을 호출하지 않으므로 규칙 기반 결과만(‘AI 분석 완료’라고 표시하지 않음)
+    await page.getByRole('button', { name: /AI 분석 시작|다시 분석/ }).click();
+    await expect(page.getByText('샘플 모드: Claude Routine을 호출하지 않았습니다', { exact: false })).toBeVisible();
+    await expect(page.getByText('FACT · 확인된 사실').first()).toBeVisible();
+    await expect(page.getByText('HYPOTHESIS · 추정 원인(확정 아님)').first()).toBeVisible();
+    await expect(page.getByText('UNKNOWN · 지금 데이터로 판단할 수 없는 것').first()).toBeVisible();
+    await expect(page.getByText('AI 분석 완료', { exact: true })).toHaveCount(0);
+
+    // LOW 점검 Runbook 실행
+    await page.getByRole('button', { name: '점검 실행' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: '실행', exact: true }).click();
+    await expect(dialog.getByText('실행 완료')).toBeVisible();
+    await dialog.getByRole('button', { name: '닫기' }).click();
+  });
+
+  test('외부 실행 Runbook은 승인 모달을 거치고, 샘플 모드에서는 실제 호출 없이 거부된다', async ({ page }) => {
+    await page.getByRole('link', { name: '장애 관리' }).first().click();
+    const runFailed = page.getByRole('link', { name: /최근 실행 실패/ }).first();
+    await expect(runFailed).toBeVisible();
+    await runFailed.click();
+    await page.getByRole('button', { name: '실행 승인 요청' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('외부 실행에 영향을 주는 조치입니다', { exact: false })).toBeVisible();
+    await dialog.getByRole('button', { name: '승인하고 실행' }).click();
+    await expect(dialog.getByText(/샘플 모드에서는 외부 실행을 하지 않습니다/)).toBeVisible();
+  });
+
+  test('프로젝트 건강 점수와 연동 관리 화면', async ({ page }) => {
+    await page.getByRole('link', { name: '프로젝트' }).first().click();
+    await expect(page.getByRole('columnheader', { name: '건강 점수(14일)' })).toBeVisible();
+    await page.getByRole('link', { name: '[샘플] 반도체 브리핑' }).click();
+    await expect(page.getByText('건강 점수(참고 지표)')).toBeVisible();
+    await expect(page.getByText('실행 성공률')).toBeVisible();
+
+    await page.getByRole('link', { name: '연동 관리' }).first().click();
+    await expect(page.getByRole('heading', { name: '연동 관리' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /GitHub/ }).first()).toBeVisible();
+    await expect(page.getByText('Claude Routine').first()).toBeVisible();
+  });
+
+  test('복구 Runbook 목록', async ({ page }) => {
+    await page.getByRole('link', { name: '복구 Runbook' }).first().click();
+    await expect(page.getByRole('heading', { name: '복구 Runbook' })).toBeVisible();
+    await expect(page.getByText('실패 Job 재실행').first()).toBeVisible();
+    await expect(page.getByText('권장 조치만').first()).toBeVisible();
+  });
+});
+
+test.describe('모바일 375px', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+  test('이상 징후·장애 확인이 가로 스크롤 없이 된다', async ({ page }) => {
+    await login(page);
+    await page.getByRole('button', { name: '메뉴 열기' }).click();
+    await page.getByRole('link', { name: '이상 징후' }).first().click();
+    await expect(page.getByRole('heading', { name: '이상 징후' })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});

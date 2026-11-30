@@ -44,7 +44,7 @@ export function PublicationsPage() {
       </Notice>
       <div role="tablist" aria-label="플랫폼" className="my-3 flex gap-1">
         {[['', '전체'], ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['other', '기타']].map(([v, l]) => (
-          <button key={v} role="tab" aria-selected={platform === v} onClick={() => setPlatform(v!)} className={cx('rounded-md px-3 py-1.5 text-sm', platform === v ? 'bg-ink text-white' : 'text-ink-soft hover:bg-neutral-soft')}>
+          <button key={v} role="tab" aria-selected={platform === v} onClick={() => setPlatform(v!)} className={cx('rounded-md px-3 py-1.5 text-sm', platform === v ? 'bg-ink text-surface' : 'text-ink-soft hover:bg-neutral-soft')}>
             {l}
           </button>
         ))}
