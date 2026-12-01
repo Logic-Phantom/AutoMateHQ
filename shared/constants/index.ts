@@ -12,11 +12,12 @@ export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
   UNKNOWN: '확인 불가',
 };
 
-export const CATEGORIES = ['youtube', 'instagram', 'briefing', 'app', 'devtool', 'other'] as const;
+export const CATEGORIES = ['youtube', 'instagram', 'threads', 'briefing', 'app', 'devtool', 'other'] as const;
 export type ProjectCategory = (typeof CATEGORIES)[number];
 export const CATEGORY_LABEL: Record<ProjectCategory, string> = {
   youtube: 'YouTube 자동화',
   instagram: 'Instagram 자동화',
+  threads: 'Threads 자동화',
   briefing: '정보 브리핑',
   app: '생활형 앱',
   devtool: '개발 도구',

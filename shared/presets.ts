@@ -227,4 +227,26 @@ export const PROJECT_PRESETS: ProjectPreset[] = [
       priority: 'high',
     },
   },
+  {
+    presetId: 'issueflow',
+    hint: 'daily.yml · 07:00 KST(Claude Cloud 정시 dispatch + schedule 07:00/12:40/19:40 백업) · Threads 사회 이슈 콘텐츠 게시',
+    input: {
+      projectKey: 'issueflow',
+      name: 'IssueFlow (Threads)',
+      description: '사회 이슈 텍스트·이미지·카드뉴스·영상 자동 제작·Threads 게시(@lim_loni)',
+      category: 'threads',
+      repoOwner: 'Logic-Phantom',
+      // 저장소 이름 끝에 하이픈이 붙어 있다(IssueFlow-).
+      repoName: 'IssueFlow-',
+      monitoringMode: 'github_actions',
+      workflowFile: 'daily.yml',
+      // 정시 실행은 Claude Cloud 예약 작업이 workflow_dispatch로 깨운다. schedule만 보면 이 실행을 놓친다.
+      workflowEvent: 'any',
+      expectedCadence: 'daily',
+      expectedTimeLocal: '07:00',
+      // dispatch는 보통 수 분 안에 시작한다. 늦으면 schedule 백업(cron 지연 수 시간)을 기다리지 않고 '확인 필요'로 알린다.
+      gracePeriodMinutes: 180,
+      priority: 'high',
+    },
+  },
 ];

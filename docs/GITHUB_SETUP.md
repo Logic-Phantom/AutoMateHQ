@@ -21,9 +21,19 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate 
 
 ## 2. 프로젝트 등록
 
-**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, CloudRepo 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
+**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, CloudRepo, IssueFlow 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
 
 기존 브리핑 프로젝트는 07:07 + 백업(07:37/08:07/09:07) cron을 쓰므로 유예 시간을 120~150분으로 잡았다.
+
+### 정시 dispatch + schedule 백업 (예: IssueFlow / Threads)
+
+IssueFlow(`Logic-Phantom/IssueFlow-`, 저장소 이름 끝에 하이픈)는 `daily.yml`이 하루 1개 콘텐츠를 만들어 Threads에 게시한다. 07:00 정시 실행은 **Claude Cloud 예약 작업이 `workflow_dispatch`로** 깨우고, GitHub `schedule`(07:00·12:40·19:40 KST)은 백업이다.
+
+- 프리셋 `issueflow`: 워크플로 `daily.yml`, 이벤트 **전체(`any`)** — `schedule`만 보면 정시 dispatch 실행을 놓친다. 기대 시각 07:00, 유예 180분, 우선순위 높음.
+- 같은 날 두 번째 이후 실행은 IssueFlow가 SKIP 후 성공(종료 코드 0)으로 끝나므로 실패로 잡히지 않는다.
+- 검수 보류(`REVIEW_REQUIRED`)는 종료 코드 3 → Actions 실패 → HQ ‘실패’로 보인다. 사람이 콘텐츠를 확인하라는 신호다(게시는 안 됨). 게시 실패는 종료 코드 2.
+- 수동 `test-post`·`publish-now` 실행도 이벤트 `any`라 실행으로 집계된다.
+- `insights.yml`(09:10 KST 성과 수집)은 감시 대상이 아니다. 필요하면 워크플로 `insights.yml`로 프로젝트를 하나 더 등록한다.
 
 ### Actions가 없는 자동화: 저장소 커밋 감시
 

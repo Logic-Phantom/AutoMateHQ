@@ -4,7 +4,7 @@
 
 **여러 GitHub 저장소와 자동화 작업을 한곳에서 감시·운영하고, 매일 오전 8시(한국 시간) 카카오톡 ‘나와의 채팅’으로 운영 보고서를 보내는 개인용 관제 시스템.**
 
-유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
+유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo), Threads 이슈 콘텐츠(IssueFlow) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
 
 > 현재 상태(2026-11-16 12:45 KST): **운영 중** — https://automatehq.dlacoaud96.workers.dev
 > GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
@@ -253,6 +253,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [x] `runs.ts` 오류 코드 유지 수정 운영 배포(2026-11-16, 버전 50cee018)
 - [x] CloudRepo(RepoVault Git 백업) 감시 연결(2026-11-22): 대시보드에서 프로젝트 등록(ID 12) → Heartbeat 키 발급 → Mac Keychain 저장(`repovault hq set`) → `hq test` 수신(202) 확인
 - [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
+- [ ] IssueFlow 운영 등록: Worker 배포(프리셋·`threads` 카테고리 반영) → 프로젝트 > 기존 저장소에서 추가 → `IssueFlow (Threads)` → 연결 테스트. 첫 07:00 예약 실행(2026-12-02) 수집·판정 확인
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
 - [x] 2.0 AI Operations 구현·테스트(2026-11-30, `main` 반영)
@@ -351,3 +352,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 샘플 데이터에 이상 징후 사례(실행 시간 급증·반복 실패·게시 미확정) 추가, 로컬 샘플 모드 로그인 제한 완화(E2E 반복용, 운영은 15분 5회 유지)
 - 테스트: 단위·통합 131개, E2E 9개 통과. 문서 5종 추가(`AI_ANALYSIS`·`ANOMALY_DETECTION`·`HEALTH_SCORE`·`INTEGRATIONS`, `RUNBOOK`에 복구 Runbook 통합), `ARCHITECTURE`·`SECURITY` 갱신
 - 운영 배포(사용자 승인 후): 윈도우 PC `wrangler login` → 원격 D1 time-travel 복구 지점 확인(bookmark `000006a4-…-ae8fb290…`) → migration 0002 적용(18 statements, 기존 데이터 변경 없음) → 빌드·배포(버전 `3f8b4062`). `/api/health`·`/api/health/ready` 200, 신규 API 비로그인 401, 세션 응답에 `persistent` 필드 확인, GitHub CI 통과
+
+### 2026-12-01
+- 신규 저장소 **IssueFlow**(`Logic-Phantom/IssueFlow-`) 감시 추가: GitHub Actions `daily.yml`이 매일 사회 이슈 콘텐츠 1개를 만들어 Threads(@lim_loni)에 게시. 07:00 정시는 Claude Cloud 예약 작업의 `workflow_dispatch`, `schedule`(07:00·12:40·19:40)은 백업이라 이벤트 `any`로 감시
+- `shared/constants`에 카테고리 `threads`(Threads 자동화) 추가(DB 제약 없음, migration 불필요), `shared/presets.ts`에 `issueflow` 프리셋(매일 07:00, 유예 180분, 우선순위 높음)
+- 문서: `docs/GITHUB_SETUP.md`에 정시 dispatch + schedule 백업 감시 방법 추가
