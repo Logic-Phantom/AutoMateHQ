@@ -254,7 +254,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [x] CloudRepo(RepoVault Git 백업) 감시 연결(2026-11-22): 대시보드에서 프로젝트 등록(ID 12) → Heartbeat 키 발급 → Mac Keychain 저장(`repovault hq set`) → `hq test` 수신(202) 확인
 - [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
 - [ ] **집 Mac에서 CloudRepo 업데이트**(2026-12-01 CloudRepo `1f1a7a3`): CloudRepo 폴더에서 `git pull && npm run build`. 이후 백업 중 잠자기 방지(`caffeinate`)·`metrics.activeSeconds` 보고가 동작한다. 다음 백업 run의 `metrics_json`에 `activeSeconds`가 있는지 확인
-- [ ] IssueFlow 운영 등록: Worker 배포(프리셋·`threads` 카테고리 반영) → 프로젝트 > 기존 저장소에서 추가 → `IssueFlow (Threads)` → 연결 테스트. 첫 07:00 예약 실행(2026-12-02) 수집·판정 확인
+- [x] IssueFlow 운영 등록(2026-12-01): Worker 배포(버전 `d85a2b32`) → 원격 D1 등록(ID 13, `seed-presets` SQL 중 issueflow만) → 13:40 첫 동기화 실행 5건 수집·‘정상’
+- [ ] IssueFlow 첫 07:00 정시 실행(2026-12-02) 확인 — 12-01은 Claude Cloud dispatch 실행이 없고 GitHub schedule만 08:40 KST에 시작(유예 안이라 정상). 내일도 dispatch가 없으면 IssueFlow 예약 작업 점검
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
 - [x] 2.0 AI Operations 구현·테스트(2026-11-30, `main` 반영)
@@ -358,6 +359,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 신규 저장소 **IssueFlow**(`Logic-Phantom/IssueFlow-`) 감시 추가: GitHub Actions `daily.yml`이 매일 사회 이슈 콘텐츠 1개를 만들어 Threads(@lim_loni)에 게시. 07:00 정시는 Claude Cloud 예약 작업의 `workflow_dispatch`, `schedule`(07:00·12:40·19:40)은 백업이라 이벤트 `any`로 감시
 - `shared/constants`에 카테고리 `threads`(Threads 자동화) 추가(DB 제약 없음, migration 불필요), `shared/presets.ts`에 `issueflow` 프리셋(매일 07:00, 유예 180분, 우선순위 높음)
 - 문서: `docs/GITHUB_SETUP.md`에 정시 dispatch + schedule 백업 감시 방법 추가
+- 운영 반영: 75002a5까지 포함해 Worker 재배포(버전 `d85a2b32`, migration 없음, 테스트 137개 통과) → 원격 D1에 issueflow 등록(ID 13, 소스 `daily.yml`·이벤트 any) → 13:40 KST 동기화로 실행 5건(dispatch 4·schedule 1) 수집, 판정 ‘정상’
 
 ### 2026-12-01 (오탐 정리)
 - 운영 점검에서 ‘조치·검토 필요’ 5건 원인 분석 → 모두 실제 장애가 아닌 판정 규칙 오탐: DevVibe(변경 없으면 커밋 안 함), FactBokAI(11-17·18 해결된 누락이 14일 창에 남음), CloudRepo 지연(유예 780분 안)·실행 시간 급증(Mac 잠자기 포함), 유지보수 작업 #2(11-16 회신 없음)
