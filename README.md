@@ -253,6 +253,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [x] `runs.ts` 오류 코드 유지 수정 운영 배포(2026-11-16, 버전 50cee018)
 - [x] CloudRepo(RepoVault Git 백업) 감시 연결(2026-11-22): 대시보드에서 프로젝트 등록(ID 12) → Heartbeat 키 발급 → Mac Keychain 저장(`repovault hq set`) → `hq test` 수신(202) 확인
 - [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
+- [ ] **집 Mac에서 CloudRepo 업데이트**(2026-12-01 CloudRepo `1f1a7a3`): CloudRepo 폴더에서 `git pull && npm run build`. 이후 백업 중 잠자기 방지(`caffeinate`)·`metrics.activeSeconds` 보고가 동작한다. 다음 백업 run의 `metrics_json`에 `activeSeconds`가 있는지 확인
 - [ ] IssueFlow 운영 등록: Worker 배포(프리셋·`threads` 카테고리 반영) → 프로젝트 > 기존 저장소에서 추가 → `IssueFlow (Threads)` → 연결 테스트. 첫 07:00 예약 실행(2026-12-02) 수집·판정 확인
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
@@ -357,3 +358,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 신규 저장소 **IssueFlow**(`Logic-Phantom/IssueFlow-`) 감시 추가: GitHub Actions `daily.yml`이 매일 사회 이슈 콘텐츠 1개를 만들어 Threads(@lim_loni)에 게시. 07:00 정시는 Claude Cloud 예약 작업의 `workflow_dispatch`, `schedule`(07:00·12:40·19:40)은 백업이라 이벤트 `any`로 감시
 - `shared/constants`에 카테고리 `threads`(Threads 자동화) 추가(DB 제약 없음, migration 불필요), `shared/presets.ts`에 `issueflow` 프리셋(매일 07:00, 유예 180분, 우선순위 높음)
 - 문서: `docs/GITHUB_SETUP.md`에 정시 dispatch + schedule 백업 감시 방법 추가
+
+### 2026-12-01 (오탐 정리)
+- 운영 점검에서 ‘조치·검토 필요’ 5건 원인 분석 → 모두 실제 장애가 아닌 판정 규칙 오탐: DevVibe(변경 없으면 커밋 안 함), FactBokAI(11-17·18 해결된 누락이 14일 창에 남음), CloudRepo 지연(유예 780분 안)·실행 시간 급증(Mac 잠자기 포함), 유지보수 작업 #2(11-16 회신 없음)
+- HQ 수정(`75002a5`, 버전 `2da05da0` 배포): 커밋 감시 3회 연속 공백만 누락, 반복 누락은 마지막 누락 7일 이내만, 기준 없는 지연은 유예 50% 이상만, Heartbeat `metrics.activeSeconds` 지원(없으면 소요 급증은 주의까지), Routine 작업 24시간 무회신 시 추적 종료
+- 13:20 KST 점검에서 이상 징후 3건·장애 #28 자동 해결, 장애 #33(CloudRepo 소요 급증)은 실행 80434 성공 확인 후 수동 해결(감사 로그 남김). 미해결 장애 0건
+- CloudRepo `1f1a7a3`: 백업 중 `caffeinate`, 실제 작업 시간 보고 — Mac 반영 필요(위 체크리스트)
