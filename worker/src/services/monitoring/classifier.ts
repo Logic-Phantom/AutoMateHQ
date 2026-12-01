@@ -1,5 +1,12 @@
 import type { IncidentSeverity, ProjectStatus } from '../../../../shared/constants';
-import { EARLY_START_TOLERANCE_MINUTES, lastDueOccurrence, nextOccurrence, type ScheduleConfig } from './schedule';
+import {
+  COMMIT_WATCH_MISS_STREAK,
+  EARLY_START_TOLERANCE_MINUTES,
+  lastDueOccurrence,
+  lastDueOccurrences,
+  nextOccurrence,
+  type ScheduleConfig,
+} from './schedule';
 
 /**
  * 프로젝트 상태 판정(순수 함수).
@@ -149,17 +156,24 @@ export function classify(input: SignalInput): Classification {
 
   // 5) 미실행 탐지(예정일·유예 시간·기준선 반영)
   const baselineEnd = new Date(project.createdAt).getTime() + BASELINE_HOURS * 3600_000;
-  if (due && hasAnySource) {
-    const windowStart = due.getTime() - EARLY_START_TOLERANCE_MINUTES * 60_000;
+  // 커밋 감시는 변경이 있을 때만 커밋이 생기므로, 예정 회차 N번 연속 공백일 때만 미실행으로 본다
+  const commitWatch = project.monitoringMode === 'github_commits';
+  const missDue = commitWatch
+    ? (lastDueOccurrences(project.schedule, now, lastStartDate, COMMIT_WATCH_MISS_STREAK)[COMMIT_WATCH_MISS_STREAK - 1] ?? null)
+    : due;
+  if (missDue && hasAnySource) {
+    const windowStart = missDue.getTime() - EARLY_START_TOLERANCE_MINUTES * 60_000;
     const covered = runs.some((r) => r.startedAt && new Date(r.startedAt).getTime() >= windowStart);
     if (!covered) {
-      if (due.getTime() < baselineEnd) {
+      if (missDue.getTime() < baselineEnd) {
         reasons.push({ code: 'BASELINE', severity: 'info', message: '최근 등록되어 기준 실행을 수집하는 중입니다.', managed: false });
       } else if (!(usesGithub && input.githubIntegrationStatus !== 'connected')) {
         reasons.push({
           code: 'MISSED_RUN',
           severity: 'medium',
-          message: '예정 실행 시간이 지났지만 새 실행 기록이 없습니다.',
+          message: commitWatch
+            ? `예정 회차 ${COMMIT_WATCH_MISS_STREAK}번 연속 커밋이 없습니다(변경이 없는 날은 커밋하지 않으므로 하루 공백은 정상).`
+            : '예정 실행 시간이 지났지만 새 실행 기록이 없습니다.',
           managed: true,
         });
       }

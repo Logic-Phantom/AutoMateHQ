@@ -162,6 +162,93 @@ describe('이상 징후 판정', () => {
     ).toBe('CRITICAL');
   });
 
+  it('예약 누락 반복: 마지막 누락이 7일보다 오래됐고 이후 계속 정상이면 올리지 않는다', () => {
+    const schedule = {
+      cadence: 'daily',
+      expectedDays: [],
+      intervalHours: null,
+      expectedTimeLocal: '07:00',
+      timezone: 'Asia/Seoul',
+      gracePeriodMinutes: 120,
+    };
+    const at = (d: number) => runAt(d + 5 / 24, 'success', 300);
+    // 12·13일 전 누락(예: FactBokAI cron 지연 → 이후 dispatch로 해결), 최근 11일 정상
+    const runs = Array.from({ length: 15 }, (_, d) => d)
+      .filter((d) => d !== 12 && d !== 13)
+      .map(at);
+    expect(detectAnomalies(input(runs, { schedule })).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+  });
+
+  it('커밋 감시: 변경 없는 날의 하루·이틀 공백은 누락이 아니고, 3회 연속 공백만 센다', () => {
+    const schedule = {
+      cadence: 'daily',
+      expectedDays: [],
+      intervalHours: null,
+      expectedTimeLocal: '09:00',
+      timezone: 'Asia/Seoul',
+      gracePeriodMinutes: 120,
+    };
+    // 09:00 KST = 전날 00:00Z. NOW(03:00Z) 기준 오늘 회차는 0.125일 전
+    const commit = (d: number) => runAt(d + 3 / 24 - 7 / 1440, 'success', 0, { sourceType: 'github_commits' });
+    // DevVibe 실제 패턴: 1일 전 공백, 1~2일 전 연속 공백, 8일 전 공백
+    const devvibe = Array.from({ length: 15 }, (_, d) => d)
+      .filter((d) => ![1, 2, 8].includes(d))
+      .map(commit);
+    const watch = { schedule, commitWatch: true };
+    expect(detectAnomalies(input(devvibe, watch)).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+    // 같은 데이터라도 Actions 감시였다면 누락으로 본다(기존 동작 유지)
+    expect(detectAnomalies(input(devvibe, { schedule })).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(true);
+    // 루틴이 멈춤: 1~4일 전 연속 공백 → 4회 누락
+    const dead = Array.from({ length: 15 }, (_, d) => d)
+      .filter((d) => d === 0 || d > 4)
+      .map(commit);
+    const miss = detectAnomalies(input(dead, watch)).anomalies.find((a) => a.type === 'REPEATED_MISS');
+    expect(miss?.current).toBe(4);
+  });
+
+  it('예약 지연: 이전 회차 기준이 없으면 유예 안의 지연(유예 50% 미만)은 이상으로 보지 않는다', () => {
+    // CloudRepo: 03:00 예정, 유예 780분. 기기가 잠들어 있어 깨어날 때(5~8시간 뒤) 실행되는 것은 설계상 정상
+    const schedule = {
+      cadence: 'daily',
+      expectedDays: [],
+      intervalHours: null,
+      expectedTimeLocal: '03:00',
+      timezone: 'Asia/Seoul',
+      gracePeriodMinutes: 780,
+    };
+    const created = new Date(NOW.getTime() - 7 * DAY).toISOString();
+    // 03:00 KST = 전날 18:00Z = NOW 기준 (d + 9/24)일 전
+    const late = (d: number, delayMin: number) =>
+      runAt(d + 9 / 24 - delayMin / 1440, 'success', 600, { sourceType: 'heartbeat', workflowName: 'repovault' });
+    const runs = [late(1, 467), late(2, 360), late(3, 283), late(4, 480), late(5, 9)];
+    const base = { schedule, createdAt: created, usesGithub: false, hasHeartbeatSource: true };
+    expect(detectAnomalies(input(runs, base)).anomalies.some((a) => a.type === 'SCHEDULE_DELAY')).toBe(false);
+    // 유예의 절반을 넘게 계속 늦으면 기준이 없어도 알린다
+    const worse = [late(1, 600), late(2, 560), late(3, 500), late(4, 480), late(5, 9)];
+    expect(detectAnomalies(input(worse, base)).anomalies.some((a) => a.type === 'SCHEDULE_DELAY')).toBe(true);
+  });
+
+  it('로컬 Heartbeat: 벽시계 소요만 있으면 실행 시간 급증을 심각으로 올리지 않고, activeSeconds가 있으면 그 값으로 비교한다', () => {
+    const hb = (d: number, sec: number, extra: Partial<DetectorRun> = {}) =>
+      runAt(d, 'success', sec, { sourceType: 'heartbeat', workflowName: 'repovault', ...extra });
+    const prior = [hb(1, 575), hb(2, 472), hb(3, 890), hb(4, 487), hb(5, 7355), hb(6, 672), hb(7, 571), hb(8, 538)];
+    const base = { usesGithub: false, hasHeartbeatSource: true };
+    // CloudRepo 실제: 03:02 시작 → 기기 잠자기 → 10:33 완료(452분)
+    const spike = detectAnomalies(input([hb(0.1, 27090), ...prior], base)).anomalies.find(
+      (a) => a.type === 'DURATION_SPIKE',
+    );
+    expect(spike?.severity).toBe('WARNING');
+    expect(spike?.title).toContain('잠자기');
+    // 에이전트가 실제 작업 시간을 보내면 잠든 시간은 빠진다 → 이상 아님
+    const active = detectAnomalies(input([hb(0.1, 27090, { activeSeconds: 640 }), ...prior], base)).anomalies;
+    expect(active.some((a) => a.type === 'DURATION_SPIKE')).toBe(false);
+    // 실제 작업 시간이 정말 길면 심각
+    const real = detectAnomalies(input([hb(0.1, 27090, { activeSeconds: 27000 }), ...prior], base)).anomalies.find(
+      (a) => a.type === 'DURATION_SPIKE',
+    );
+    expect(real?.severity).toBe('CRITICAL');
+  });
+
   it('GitHub 동기화가 늦으면(수집 지연) 예약 누락으로 판정하지 않는다', () => {
     const schedule = {
       cadence: 'daily',

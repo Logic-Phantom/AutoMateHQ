@@ -6,6 +6,7 @@ import { syncGithubProjects } from '../services/github/service';
 import { evaluateAll } from '../services/monitoring/evaluate';
 import { dispatchInstantAlerts, runDailyReport } from '../services/reporting/daily';
 import { expireAnalyses, startAnalysis } from '../services/analysis/service';
+import { expireMaintenanceJobs } from '../services/maintenance/service';
 import { scanAnomalies } from '../services/anomaly/service';
 import { snapshotHealth } from '../services/health/service';
 import { integrationOverview } from '../services/integrations/health';
@@ -63,7 +64,7 @@ export async function runScheduledTick(
 
 /**
  * AI Operations 예약 처리. 무거운 작업은 시간대를 나눠 10분 tick마다 몰리지 않게 한다(D1·subrequest 한도).
- * - 매 tick: 복구 결과 검증, 회신 시간 초과 분석 정리(대상이 없으면 쿼리 1~2개)
+ * - 매 tick: 복구 결과 검증, 회신 시간 초과 분석·유지보수 작업 정리(대상이 없으면 쿼리 2~3개)
  * - 30분마다(:20, :50): 규칙 기반 이상 징후 점검 → 심각 이상 징후는 장애 등록 + 규칙 기반 분석(AI 호출 없음, 최대 1건)
  * - 1시간마다(:30): 건강 점수 스냅샷, 연동 만료 임박 알림
  * AI(Routine) 분석은 예약 처리에서 자동 호출하지 않는다(사용자가 장애 상세에서 요청).
@@ -79,8 +80,9 @@ export async function runOpsSteps(
   await step('opsVerify', async () => {
     const recoveries = await verifyRecoveries(db, deps.now());
     const expired = await expireAnalyses(db, deps.now());
+    const expiredJobs = await expireMaintenanceJobs(db, deps.now());
     const alerted = recoveries.length ? await dispatchOpsAlerts(env, db, deps, recoveryEvents(recoveries)) : 0;
-    return { verified: recoveries.length, expiredAnalyses: expired, alerted };
+    return { verified: recoveries.length, expiredAnalyses: expired, expiredMaintenance: expiredJobs, alerted };
   });
   if ((minute >= 20 && minute < 30) || (minute >= 50 && minute < 60)) {
     await step('anomalies', async () => {

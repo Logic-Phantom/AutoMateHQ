@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkMaintenancePolicy, judgeCallback, buildRoutinePrompt } from '../../worker/src/services/maintenance/policy';
 import { fireRoutine } from '../../worker/src/services/claude/routine';
+import { expireMaintenanceJobs, MAINTENANCE_REPLY_TIMEOUT_HOURS } from '../../worker/src/services/maintenance/service';
 import type { FetchFn } from '../../worker/src/env';
 import { body, createHarness, json, mockFetch } from '../helpers/harness';
 
@@ -124,5 +125,23 @@ describe('유지보수 실행', () => {
     const good = await h.app.request('https://hq.example.test/api/v1/maintenance/callback', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }, h.env);
     expect((await body(good)).data.status).toBe('needs_review');
     expect(h.db.get<{ status: string; approval_state: string }>(`SELECT status, approval_state FROM maintenance_jobs`)).toEqual({ status: 'needs_review', approval_state: 'pending' });
+  });
+  it('회신이 끝내 오지 않은 Routine 작업은 시간 초과 후 추적 종료(cancelled)되고 회신 토큰이 폐기된다', async () => {
+    const fire = mockFetch(() => json({ type: 'routine_fire', claude_code_session_id: 'session_03', claude_code_session_url: 'https://claude.ai/code/session_03' }));
+    const h = await createHarness({ fetch: fire.fn });
+    const id = await project(h);
+    await h.request('POST', '/api/integrations/claude', { displayName: '데일리', purpose: 'audit', fireUrl: FIRE_URL, token: ROUTINE_TOKEN });
+    const started = await body(await h.request('POST', `/api/projects/${id}/maintenance/run`, { mode: 'AUDIT' }));
+    expect(started.data.status).toBe('started');
+    // 시간 초과 전에는 그대로 둔다
+    expect(await expireMaintenanceJobs(h.env.DB, new Date(h.clock.now.getTime() + 3_600_000))).toBe(0);
+    const later = new Date(h.clock.now.getTime() + (MAINTENANCE_REPLY_TIMEOUT_HOURS + 1) * 3_600_000);
+    expect(await expireMaintenanceJobs(h.env.DB, later)).toBe(1);
+    const job = h.db.get<{ status: string; callback_token_hash: string | null; summary: string }>(
+      `SELECT status, callback_token_hash, summary FROM maintenance_jobs WHERE id=${Number(started.data.jobId)}`,
+    );
+    expect(job.status).toBe('cancelled');
+    expect(job.callback_token_hash).toBeNull();
+    expect(job.summary).toContain('회신이 없어');
   });
 });

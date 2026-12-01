@@ -81,6 +81,18 @@ describe('상태 판정', () => {
     expect(c.status).toBe('NORMAL');
   });
 
+  it('커밋 감시는 변경 없는 날 커밋이 없어도 미실행으로 보지 않고, 3회 연속 공백이면 MISSED_RUN', () => {
+    // NOW = 11-16 09:00 KST, 예정 07:00·유예 60분
+    const commitWatch = { project: { monitoringMode: 'github_commits' } as never };
+    const oneGap = classify(input({ ...commitWatch, runs: [run(1, 'success', '2026-11-14T22:05:00Z')] }));
+    expect(oneGap.reasons.map((r) => r.code)).not.toContain('MISSED_RUN');
+    const twoGaps = classify(input({ ...commitWatch, runs: [run(1, 'success', '2026-11-13T22:05:00Z')] }));
+    expect(twoGaps.reasons.map((r) => r.code)).not.toContain('MISSED_RUN');
+    const threeGaps = classify(input({ ...commitWatch, runs: [run(1, 'success', '2026-11-12T22:05:00Z')] }));
+    expect(threeGaps.status).toBe('ATTENTION');
+    expect(threeGaps.reasons.find((r) => r.code === 'MISSED_RUN')?.message).toContain('연속');
+  });
+
   it('데이터가 없거나 연동이 안 되면 UNKNOWN(정상으로 간주하지 않음)', () => {
     expect(classify(input({ runs: [] , project: { hasGithubSource: true } as never })).status).not.toBe('NORMAL');
     const noToken = classify(input({ githubIntegrationStatus: 'not_connected', runs: [] }));

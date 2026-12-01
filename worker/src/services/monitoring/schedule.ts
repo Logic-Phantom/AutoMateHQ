@@ -36,20 +36,35 @@ function occurrenceOn(cfg: ScheduleConfig, dateStr: string): Date | null {
  * interval 주기는 마지막 실행 시각을 기준으로 계산한다.
  */
 export function lastDueOccurrence(cfg: ScheduleConfig, now: Date, lastRunStartedAt: Date | null): Date | null {
+  return lastDueOccurrences(cfg, now, lastRunStartedAt, 1)[0] ?? null;
+}
+
+/**
+ * 유예 시간까지 지난 예정 실행 시각을 최신순으로 최대 count개(최근 14일).
+ * interval 주기는 마지막 실행 기준 1개만 돌려준다.
+ */
+export function lastDueOccurrences(cfg: ScheduleConfig, now: Date, lastRunStartedAt: Date | null, count: number): Date[] {
   const graceMs = cfg.gracePeriodMinutes * 60_000;
   if (cfg.cadence === 'interval') {
-    if (!cfg.intervalHours || !lastRunStartedAt) return null;
+    if (!cfg.intervalHours || !lastRunStartedAt) return [];
     const due = new Date(lastRunStartedAt.getTime() + cfg.intervalHours * 3600_000);
-    return due.getTime() + graceMs <= now.getTime() ? due : null;
+    return due.getTime() + graceMs <= now.getTime() ? [due] : [];
   }
-  if (cfg.cadence === 'irregular') return null;
+  if (cfg.cadence === 'irregular') return [];
   const today = localDateString(now, cfg.timezone);
-  for (let back = 0; back <= 14; back++) {
+  const out: Date[] = [];
+  for (let back = 0; back <= 14 && out.length < count; back++) {
     const occ = occurrenceOn(cfg, addDays(today, -back));
-    if (occ && occ.getTime() + graceMs <= now.getTime()) return occ;
+    if (occ && occ.getTime() + graceMs <= now.getTime()) out.push(occ);
   }
-  return null;
+  return out;
 }
+
+/**
+ * 커밋 감시 프로젝트는 루틴이 “바뀐 것이 있을 때만” 커밋한다(예: DevVibe 자동 갱신).
+ * 하루 커밋이 없는 것은 정상일 수 있으므로, 예정 회차가 이만큼 연속으로 비었을 때만 미실행으로 본다.
+ */
+export const COMMIT_WATCH_MISS_STREAK = 3;
 
 /** 지금 이후 첫 예정 실행 시각(“다음 예정 작업” 표시용). */
 export function nextOccurrence(cfg: ScheduleConfig, now: Date, lastRunStartedAt: Date | null): Date | null {

@@ -57,9 +57,11 @@ export async function loadDatasets(
       duration_seconds: number | null;
       workflow_name: string | null;
       source_type: string;
+      active_seconds: number | null;
     }>(
       db,
-      `SELECT id, project_id, status, started_at, completed_at, duration_seconds, workflow_name, source_type FROM runs
+      `SELECT id, project_id, status, started_at, completed_at, duration_seconds, workflow_name, source_type,
+              json_extract(metrics_json, '$.activeSeconds') AS active_seconds FROM runs
        WHERE COALESCE(started_at, created_at) >= ? AND (? IS NULL OR project_id = ?)
        ORDER BY COALESCE(started_at, created_at) DESC LIMIT 6000`,
       since,
@@ -130,6 +132,7 @@ export async function loadDatasets(
           durationSeconds: r.duration_seconds,
           workflowName: r.workflow_name,
           sourceType: r.source_type,
+          activeSeconds: typeof r.active_seconds === 'number' ? r.active_seconds : null,
         })),
         publications: (pubsBy.get(p.id) ?? []).map((x) => ({
           id: x.id,

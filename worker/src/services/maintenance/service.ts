@@ -343,3 +343,26 @@ export async function cancelMaintenance(db: Db, now: Date, jobId: number, actor:
   );
   await audit(db, now, actor, 'maintenance.cancel', 'maintenance_job', jobId);
 }
+
+/** Routine 결과 회신을 이만큼 기다린 뒤에는 HQ 추적을 끝낸다(세션은 claude.ai에 그대로 남는다). */
+export const MAINTENANCE_REPLY_TIMEOUT_HOURS = 24;
+
+/**
+ * 회신이 끝내 오지 않은 Routine 작업 정리(스케줄러).
+ * ‘시작됨’으로 영원히 남으면 회신 대기·초과 건수가 계속 ‘확인 필요’로 보이고 같은 작업의 재요청 판단도 흐려진다.
+ * 실패로 바꾸지 않는다(Routine이 실패했는지는 모른다) — 추적 종료(cancelled)와 사유만 남기고 회신 토큰은 폐기한다.
+ */
+export async function expireMaintenanceJobs(db: Db, now: Date): Promise<number> {
+  const iso = now.toISOString();
+  const r = await run(
+    db,
+    `UPDATE maintenance_jobs SET status='cancelled', callback_token_hash=NULL, completed_at=?, updated_at=?,
+       summary = COALESCE(summary,'') || ?
+     WHERE status IN ('started','running') AND analysis_kind='claude_routine' AND COALESCE(started_at, created_at) < ?`,
+    iso,
+    iso,
+    ` / ${MAINTENANCE_REPLY_TIMEOUT_HOURS}시간 안에 결과 회신이 없어 HQ 추적을 종료함(세션 결과는 claude.ai에서 확인).`,
+    new Date(now.getTime() - MAINTENANCE_REPLY_TIMEOUT_HOURS * 3_600_000).toISOString(),
+  );
+  return r.meta.changes;
+}

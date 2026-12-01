@@ -1,6 +1,11 @@
 import { runbooksFor, type AnomalySeverity, type AnomalyType } from '../../../../shared/ops';
 import { addDays, localDateString, zonedToUtc } from '../../lib/time';
-import { EARLY_START_TOLERANCE_MINUTES, isScheduledDay, type ScheduleConfig } from '../monitoring/schedule';
+import {
+  COMMIT_WATCH_MISS_STREAK,
+  EARLY_START_TOLERANCE_MINUTES,
+  isScheduledDay,
+  type ScheduleConfig,
+} from '../monitoring/schedule';
 import { LONG_RUNNING_HOURS } from '../monitoring/classifier';
 import { median, percentile, round1 } from './stats';
 
@@ -25,6 +30,11 @@ export interface DetectorRun {
   durationSeconds: number | null;
   workflowName: string | null;
   sourceType: string;
+  /**
+   * 실제로 일한 시간(초). 로컬 기기 Heartbeat는 실행 중 잠자기에 들어가면 벽시계 소요에 잠든 시간이 섞이므로,
+   * 에이전트가 `metrics.activeSeconds`를 보내면 이 값으로 소요를 비교한다.
+   */
+  activeSeconds?: number | null;
 }
 
 export interface DetectorPublication {
@@ -48,6 +58,8 @@ export interface DetectorInput {
     hasHeartbeatSource: boolean;
     lastSyncedAt: string | null;
     lastSyncErrorCode: string | null;
+    /** 커밋 감시(변경이 있을 때만 커밋) — 하루 공백은 미실행 근거가 아니다 */
+    commitWatch?: boolean;
   };
   /** 최신순, 최근 30일 */
   runs: DetectorRun[];
@@ -86,6 +98,10 @@ export const DURATION_SPIKE_RATIO = 2;
 export const DURATION_CRITICAL_RATIO = 4;
 /** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
 export const MIN_DURATION_DELTA_SECONDS = 120;
+/** 반복 누락은 ‘지금’의 문제일 때만 알린다. 마지막 누락이 이보다 오래됐으면(이후 계속 정상) 올리지 않는다 */
+export const MISS_RECENCY_DAYS = 7;
+/** 기준(이전 회차)이 없을 때 예약 지연은 유예 시간의 이 비율을 넘어야 이상으로 본다(유예 안의 지연은 설계상 허용) */
+export const DELAY_NO_BASELINE_GRACE_RATIO = 0.5;
 /** 동기화가 이보다 오래되면 ‘수집 지연’으로 보고 부재 기반 판정을 하지 않는다 */
 export const SYNC_STALE_MINUTES = 120;
 export const PUBLICATION_STUCK_HOURS = 6;
@@ -109,34 +125,43 @@ const t = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : N
 const mins = (ms: number) => Math.round(ms / 60_000);
 
 // ---------------- 실행 시간 ----------------
+/** 비교에 쓸 소요(초): 보고된 실제 작업 시간이 있으면 그것, 없으면 벽시계 소요 */
+const effectiveDuration = (r: DetectorRun) =>
+  typeof r.activeSeconds === 'number' && r.activeSeconds >= 0 ? r.activeSeconds : r.durationSeconds;
+
 function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
   const now = input.now.getTime();
-  const groups = new Map<string, DetectorRun[]>();
+  const groups = new Map<string, (DetectorRun & { dur: number })[]>();
   for (const r of input.runs) {
+    const dur = effectiveDuration(r);
     // 커밋 감시는 소요 시간이 없다(0초). 진행 중·취소는 제외
-    if (r.sourceType === 'github_commits' || !COMPLETED.has(r.status) || r.durationSeconds === null || !r.startedAt)
+    if (r.sourceType === 'github_commits' || !COMPLETED.has(r.status) || dur === null || dur === undefined || !r.startedAt)
       continue;
     const key = r.workflowName ?? r.sourceType;
     const list = groups.get(key) ?? [];
-    list.push(r);
+    list.push({ ...r, dur });
     groups.set(key, list);
   }
   for (const [workflow, list] of groups) {
     const latest = list[0]!;
     if (now - t(latest.startedAt) > 2 * DAY) continue; // 최근 실행이 아니면 ‘지금’ 이상이 아니다
-    const prior = list.slice(1).map((r) => r.durationSeconds!);
+    const prior = list.slice(1).map((r) => r.dur);
     if (prior.length < MIN_DURATION_SAMPLES) continue;
     const med = median(prior)!;
     const p95 = percentile(prior, 0.95)!;
-    const cur = latest.durationSeconds!;
+    const cur = latest.dur;
     const ratio = med > 0 ? cur / med : 0;
     const scope = workflow.slice(0, 60);
+    // 로컬 기기 Heartbeat의 벽시계 소요에는 실행 중 잠자기 시간이 섞일 수 있다 → 심각(장애 등록)으로 올리지 않는다
+    const wallClockOnly = latest.sourceType === 'heartbeat' && typeof latest.activeSeconds !== 'number';
     if (med > 0 && ratio >= DURATION_SPIKE_RATIO && cur - med >= MIN_DURATION_DELTA_SECONDS && cur > p95) {
       out.push({
         type: 'DURATION_SPIKE',
         scope,
-        severity: ratio >= DURATION_CRITICAL_RATIO ? 'CRITICAL' : 'WARNING',
-        title: `${workflow} 실행 시간이 평소의 ${round1(ratio)}배(${mins(cur * 1000)}분, 중앙값 ${mins(med * 1000)}분)`,
+        severity: ratio >= DURATION_CRITICAL_RATIO && !wallClockOnly ? 'CRITICAL' : 'WARNING',
+        title: `${workflow} 실행 시간이 평소의 ${round1(ratio)}배(${mins(cur * 1000)}분, 중앙값 ${mins(med * 1000)}분)${
+          wallClockOnly ? ' · 기기 잠자기 시간 포함 가능' : ''
+        }`,
         baseline: med,
         current: cur,
         unit: 'seconds',
@@ -148,10 +173,13 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
           p95,
           ratio: round1(ratio),
           window: '최근 30일',
+          ...(wallClockOnly ? { wallClockOnly: true } : {}),
         },
         recommendedAction: actionFor(
           'DURATION_SPIKE',
-          '느려진 단계(외부 API 응답·대기열·데이터 양)를 실행 로그에서 확인하세요.',
+          wallClockOnly
+            ? '로컬 기기 Heartbeat는 실행 중 잠자기 시간이 소요에 포함됩니다. 기기가 잠들었는지 먼저 확인하고, 에이전트가 metrics.activeSeconds(실제 작업 시간)를 보내면 정확히 비교합니다.'
+            : '느려진 단계(외부 API 응답·대기열·데이터 양)를 실행 로그에서 확인하세요.',
         ),
         signalKey: String(latest.id),
       });
@@ -159,8 +187,8 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
     }
     // 추세: 최근 5회 중앙값 vs 그 이전 중앙값
     if (list.length >= MIN_DURATION_SAMPLES * 2) {
-      const recent = list.slice(0, MIN_DURATION_SAMPLES).map((r) => r.durationSeconds!);
-      const older = list.slice(MIN_DURATION_SAMPLES).map((r) => r.durationSeconds!);
+      const recent = list.slice(0, MIN_DURATION_SAMPLES).map((r) => r.dur);
+      const older = list.slice(MIN_DURATION_SAMPLES).map((r) => r.dur);
       const rm = median(recent)!;
       const om = median(older)!;
       const tr = om > 0 ? rm / om : 0;
@@ -303,8 +331,24 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
   if (!['daily', 'weekdays', 'weekly'].includes(cfg.cadence)) return null;
   const occ = scheduleOccurrences(input);
   if (occ.length < MIN_SCHEDULE_SAMPLES) return occ.length;
-  const misses = occ.filter((o) => o.missed);
-  if (misses.length >= 2) {
+  let misses = occ.filter((o) => o.missed);
+  // 커밋 감시: 변경이 없는 날은 커밋이 없다 → N번 연속 공백만 누락으로 센다
+  if (input.project.commitWatch) {
+    const streaked = new Set<Occurrence>();
+    let run: Occurrence[] = [];
+    for (const o of [...occ, null]) {
+      if (o?.missed) {
+        run.push(o);
+        continue;
+      }
+      if (run.length >= COMMIT_WATCH_MISS_STREAK) run.forEach((x) => streaked.add(x));
+      run = [];
+    }
+    misses = misses.filter((m) => streaked.has(m));
+  }
+  const lastMiss = misses[misses.length - 1];
+  const missIsRecent = lastMiss && input.now.getTime() - t(lastMiss.dueAt) <= MISS_RECENCY_DAYS * DAY;
+  if (misses.length >= 2 && missIsRecent) {
     out.push({
       type: 'REPEATED_MISS',
       scope: null,
@@ -335,7 +379,9 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
   if (recent.length >= 5 && late.length >= 3) {
     const rm = median(recent.map((o) => o.delayMinutes ?? 0))!;
     const om = older.length >= 3 ? median(older.map((o) => o.delayMinutes ?? 0)) : null;
-    if (om === null || rm >= om * 1.5 + 10) {
+    // 기준이 없으면 ‘늦어졌다’고 말할 수 없다 → 유예 시간의 절반을 넘는 지연만 이상으로 본다
+    const worse = om === null ? rm >= cfg.gracePeriodMinutes * DELAY_NO_BASELINE_GRACE_RATIO : rm >= om * 1.5 + 10;
+    if (worse) {
       out.push({
         type: 'SCHEDULE_DELAY',
         scope: null,
@@ -547,12 +593,12 @@ export function detectAnomalies(input: DetectorInput): { anomalies: DetectedAnom
 
 /** 문서·화면용: 유형별 기준 설명 */
 export const DETECTION_RULES: Record<AnomalyType, string> = {
-  DURATION_SPIKE: `최근 실행 시간 ≥ 이전 표본(최소 ${MIN_DURATION_SAMPLES}회, 30일) 중앙값의 ${DURATION_SPIKE_RATIO}배이면서 P95 초과·${MIN_DURATION_DELTA_SECONDS / 60}분 이상 차이. ${DURATION_CRITICAL_RATIO}배 이상이면 심각`,
+  DURATION_SPIKE: `최근 실행 시간 ≥ 이전 표본(최소 ${MIN_DURATION_SAMPLES}회, 30일) 중앙값의 ${DURATION_SPIKE_RATIO}배이면서 P95 초과·${MIN_DURATION_DELTA_SECONDS / 60}분 이상 차이. ${DURATION_CRITICAL_RATIO}배 이상이면 심각(로컬 Heartbeat가 실제 작업 시간 metrics.activeSeconds를 보내지 않으면 잠자기 시간이 섞일 수 있어 주의까지만)`,
   DURATION_TREND: '최근 5회 중앙값 ≥ 그 이전 중앙값의 1.5배(1분 이상 차이). 2배 이상이면 주의',
   FAILURE_BURST: `완료 실행 ${MIN_COMPLETED_RUNS}회 이상에서 최근 5회 중 3회 이상 실패(주의), 연속 3회 이상 실패(심각)`,
   FAILURE_RATE_SPIKE: '최근 7일 실패율 ≥ 30%이고 8~30일 기준 실패율의 2배+10%p 이상(각 5회 이상)',
-  SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐`,
-  REPEATED_MISS: '최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상',
+  SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐(이전 회차가 없으면 지연 중앙값이 유예의 ${DELAY_NO_BASELINE_GRACE_RATIO * 100}% 이상)`,
+  REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내. 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
   PUBLICATION_GAP: `게시 추적 중인 프로젝트에서 실행 성공 후 ${PUBLICATION_GAP_HOURS}시간 넘게 게시 보고 없음`,
   PUBLICATION_STUCK: `게시 단계가 ${PUBLICATION_STUCK_HOURS}시간(심각: ${PUBLICATION_STUCK_CRITICAL_HOURS}시간) 넘게 미확정`,
   PUBLICATION_NO_URL: '평소 URL을 보고하던 프로젝트의 최근 게시에 URL 없음',
