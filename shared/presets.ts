@@ -249,4 +249,23 @@ export const PROJECT_PRESETS: ProjectPreset[] = [
       priority: 'high',
     },
   },
+  {
+    presetId: 'haru-discovery',
+    hint: 'daily-facebook.yml · 06:35 KST(백업 07:10/12:40, 06:45 Claude Cloud dispatch) · Actions 실행만 확인(Facebook 게시 여부는 확인하지 않음)',
+    input: {
+      projectKey: 'haru-discovery',
+      name: '하루발견 (Facebook)',
+      description: '매일 07:00 Facebook 카드뉴스 자동화. GitHub Actions 실행만 감시(실제 게시 여부는 확인하지 않음)',
+      category: 'facebook',
+      repoOwner: 'Logic-Phantom',
+      repoName: 'haru-discovery',
+      monitoringMode: 'github_actions',
+      workflowFile: 'daily-facebook.yml',
+      workflowEvent: 'any',
+      expectedCadence: 'daily',
+      expectedTimeLocal: '07:00',
+      gracePeriodMinutes: 180,
+      priority: 'high',
+    },
+  },
 ];

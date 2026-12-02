@@ -87,13 +87,13 @@ export class GithubClient {
     private readonly fetchFn: FetchFn,
   ) {}
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<{ data: T; status: number; headers: Headers }> {
+  private async request<T>(method: string, path: string, body?: unknown, accept = 'application/vnd.github+json'): Promise<{ data: T; status: number; headers: Headers }> {
     let res: Response;
     try {
       res = await this.fetchFn(`${GITHUB_API}${path}`, {
         method,
         headers: {
-          Accept: 'application/vnd.github+json',
+          Accept: accept,
           Authorization: `Bearer ${this.token}`,
           'X-GitHub-Api-Version': GITHUB_API_VERSION,
           'User-Agent': 'AI-Automation-HQ',
@@ -154,6 +154,12 @@ export class GithubClient {
     if (opts.branch) qs.set('sha', opts.branch);
     if (opts.since) qs.set('since', opts.since);
     return (await this.request<CommitApi[]>('GET', `/repos/${enc(owner)}/${enc(repo)}/commits?${qs}`)).data;
+  }
+
+  /** 저장소의 JSON 파일 하나를 읽는다. */
+  async getJsonFile(owner: string, repo: string, path: string, ref: string): Promise<unknown> {
+    const url = `/repos/${enc(owner)}/${enc(repo)}/contents/${enc(path)}?ref=${enc(ref)}`;
+    return (await this.request<unknown>('GET', url, undefined, 'application/vnd.github.raw+json')).data;
   }
 
   async getRun(owner: string, repo: string, runId: number | string) {

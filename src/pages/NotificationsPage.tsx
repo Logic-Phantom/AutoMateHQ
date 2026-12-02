@@ -20,7 +20,7 @@ const CALLBACK_MESSAGES: Record<string, { tone: 'ok' | 'fail' | 'warn'; text: st
   error: { tone: 'fail', text: '카카오 연결 중 오류가 발생했습니다. Redirect URI·Client Secret·동의 항목을 확인하세요.' },
 };
 
-const TYPE_LABEL: Record<string, string> = { daily_report: '정기 보고서', test: '테스트', incident_alert: '장애 알림' };
+const TYPE_LABEL: Record<string, string> = { daily_report: '정기 보고서', test: '테스트', incident_alert: '장애 알림', reservation: '예약 글 알림' };
 
 export function NotificationsPage() {
   const qc = useQueryClient();

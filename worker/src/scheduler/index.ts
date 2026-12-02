@@ -5,6 +5,7 @@ import { redact } from '../security/redact';
 import { syncGithubProjects } from '../services/github/service';
 import { evaluateAll } from '../services/monitoring/evaluate';
 import { dispatchInstantAlerts, runDailyReport } from '../services/reporting/daily';
+import { remindReservation } from '../services/reporting/reservation';
 import { expireAnalyses, startAnalysis } from '../services/analysis/service';
 import { expireMaintenanceJobs } from '../services/maintenance/service';
 import { scanAnomalies } from '../services/anomaly/service';
@@ -52,6 +53,7 @@ export async function runScheduledTick(
     });
     await step('dailyReport', () => runDailyReport(env, db, deps, { trigger: 'cron' }));
     await step('alerts', () => dispatchInstantAlerts(env, db, deps, transitions));
+    if (env.APP_MODE !== 'demo') await step('reservation', () => remindReservation(env, db, deps));
     if (new Date(scheduledTime).getUTCMinutes() < 10) await step('housekeeping', () => housekeeping(db, deps.now()));
     // ---- AI Operations(2.0): 기존 단계 뒤에 독립 단계로 붙인다. 실패해도 위 단계에는 영향이 없다 ----
     await runOpsSteps(env, deps, scheduledTime, step);

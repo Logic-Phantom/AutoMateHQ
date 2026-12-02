@@ -256,6 +256,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [ ] **집 Mac에서 CloudRepo 업데이트**(2026-12-01 CloudRepo `1f1a7a3`): CloudRepo 폴더에서 `git pull && npm run build`. 이후 백업 중 잠자기 방지(`caffeinate`)·`metrics.activeSeconds` 보고가 동작한다. 다음 백업 run의 `metrics_json`에 `activeSeconds`가 있는지 확인
 - [x] IssueFlow 운영 등록(2026-12-01): Worker 배포(버전 `d85a2b32`) → 원격 D1 등록(ID 13, `seed-presets` SQL 중 issueflow만) → 13:40 첫 동기화 실행 5건 수집·‘정상’
 - [ ] IssueFlow 첫 07:00 정시 실행(2026-12-02) 확인 — 12-01은 Claude Cloud dispatch 실행이 없고 GitHub schedule만 08:40 KST에 시작(유예 안이라 정상). 내일도 dispatch가 없으면 IssueFlow 예약 작업 점검
+- [x] 하루발견 운영 등록(2026-12-02, ID 14): GitHub Actions `daily-facebook.yml` 감시, 연결 테스트 정상
+- [ ] 하루발견 첫 07:00 실행(2026-12-03) 확인
+- [x] 하루발견 예약 글 3일 전 알림 운영 배포(2026-12-02, 버전 `6ee20749`), 분류 `Facebook 자동화`로 변경
 - [ ] (선택) 저장소 Webhook — Secret은 로컬 `.secrets/github-webhook-secret.txt`
 - [ ] (선택) 각 YouTube/Instagram 파이프라인 게시 이벤트 연동(기존 저장소 수정 필요 — 별도 작업)
 - [x] 2.0 AI Operations 구현·테스트(2026-11-30, `main` 반영)
@@ -366,3 +369,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - HQ 수정(`75002a5`, 버전 `2da05da0` 배포): 커밋 감시 3회 연속 공백만 누락, 반복 누락은 마지막 누락 7일 이내만, 기준 없는 지연은 유예 50% 이상만, Heartbeat `metrics.activeSeconds` 지원(없으면 소요 급증은 주의까지), Routine 작업 24시간 무회신 시 추적 종료
 - 13:20 KST 점검에서 이상 징후 3건·장애 #28 자동 해결, 장애 #33(CloudRepo 소요 급증)은 실행 80434 성공 확인 후 수동 해결(감사 로그 남김). 미해결 장애 0건
 - CloudRepo `1f1a7a3`: 백업 중 `caffeinate`, 실제 작업 시간 보고 — Mac 반영 필요(위 체크리스트)
+
+### 2026-12-02
+- 하루발견(`Logic-Phantom/haru-discovery`) 감시 추가: Actions 실행만 확인(07:00, 유예 180분). Facebook 실제 게시는 확인하지 않음. 카테고리 `facebook`·프리셋 추가
+- 예약 글 3일 전 알림: `state` 브랜치 `history.json`을 읽어 내일부터 이어진 예약이 3일 이하면 08:00~22:00에 하루 한 번 카카오톡 발송. 프로젝트 상태는 바꾸지 않음. 정기 보고서를 끄면 같이 꺼짐
+- 테스트 141개·타입·lint·빌드 통과. 운영 배포(버전 `6ee20749`, migration 없음), `/api/health` 200
