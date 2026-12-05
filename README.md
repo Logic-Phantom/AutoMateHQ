@@ -252,8 +252,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [ ] 블로그 멈춘 run 43744493969 취소(2026-11-19에도 queued, 이후 배포는 정상)
 - [x] `runs.ts` 오류 코드 유지 수정 운영 배포(2026-11-16, 버전 50cee018)
 - [x] CloudRepo(RepoVault Git 백업) 감시 연결(2026-11-22): 대시보드에서 프로젝트 등록(ID 12) → Heartbeat 키 발급 → Mac Keychain 저장(`repovault hq set`) → `hq test` 수신(202) 확인
-- [ ] CloudRepo 첫 실제 백업 보고 확인(다음 03:00 실행, 11:00까지 없으면 ‘확인 필요’). 운영 프리셋 목록 반영은 다음 배포 때
-- [ ] **집 Mac에서 CloudRepo 업데이트**(2026-12-01 CloudRepo `1f1a7a3`): CloudRepo 폴더에서 `git pull && npm run build`. 이후 백업 중 잠자기 방지(`caffeinate`)·`metrics.activeSeconds` 보고가 동작한다. 다음 백업 run의 `metrics_json`에 `activeSeconds`가 있는지 확인
+- [x] CloudRepo 실제 백업 보고 수집(11-25부터 매일 ‘Drive 백업 완료’ 수신). 운영 프리셋 목록 반영은 다음 배포 때
+- [x] **집 Mac에서 CloudRepo 업데이트**(2026-12-06 확인: `3a4e34f`까지 반영, CLI 백업 run 113097에 `activeSeconds` 522 수신)(2026-12-01 CloudRepo `1f1a7a3`): CloudRepo 폴더에서 `git pull && npm run build`. 이후 백업 중 잠자기 방지(`caffeinate`)·`metrics.activeSeconds` 보고가 동작한다. 다음 백업 run의 `metrics_json`에 `activeSeconds`가 있는지 확인
 - [x] IssueFlow 운영 등록(2026-12-01): Worker 배포(버전 `d85a2b32`) → 원격 D1 등록(ID 13, `seed-presets` SQL 중 issueflow만) → 13:40 첫 동기화 실행 5건 수집·‘정상’
 - [ ] IssueFlow 첫 07:00 정시 실행(2026-12-02) 확인 — 12-01은 Claude Cloud dispatch 실행이 없고 GitHub schedule만 08:40 KST에 시작(유예 안이라 정상). 내일도 dispatch가 없으면 IssueFlow 예약 작업 점검
 - [x] 하루발견 운영 등록(2026-12-02, ID 14): GitHub Actions `daily-facebook.yml` 감시, 연결 테스트 정상
@@ -265,6 +265,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [x] 2.0 운영 반영: 원격 D1 migration 0002 + Worker 배포(2026-11-30, 버전 `3f8b4062`)
 - [ ] 2.0 배포 후 ‘이 기기에서 로그인 유지’로 1회 로그인, GitHub 연결 테스트로 토큰 만료일 확인
 - [ ] (선택) Claude Routine 프롬프트에 `analysis` 회신 필드 안내 추가(기존 루틴 수정이라 사용자 확인 필요) — 없어도 요약·발견 사항은 저장됨
+- [x] 이상 징후 오탐 3종 수정·운영 배포(2026-12-06, `e68c362`, 버전 `2184ca19`) — 08:20 KST 점검에서 장애 #51 자동 해결 확인
+- [ ] 청약 장애 #52(12-06 06:55 카카오 발송 실패) 자동 해결 확인 — 백업 실행(07:07·07:37·08:07)이 재발송하면 닫힘. 오전 중 카톡이 없으면 Actions 로그 확인 후 재실행
 
 ## 작업 내역
 
@@ -374,3 +376,13 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 하루발견(`Logic-Phantom/haru-discovery`) 감시 추가: Actions 실행만 확인(07:00, 유예 180분). Facebook 실제 게시는 확인하지 않음. 카테고리 `facebook`·프리셋 추가
 - 예약 글 3일 전 알림: `state` 브랜치 `history.json`을 읽어 내일부터 이어진 예약이 3일 이하면 08:00~22:00에 하루 한 번 카카오톡 발송. 프로젝트 상태는 바꾸지 않음. 정기 보고서를 끄면 같이 꺼짐
 - 테스트 141개·타입·lint·빌드 통과. 운영 배포(버전 `6ee20749`, migration 없음), `/api/health` 200
+
+### 2026-12-06 (운영 점검·이상 징후 오탐 수정)
+- 이 Mac 작업본이 원격보다 7커밋 뒤처져 있어(2.0 이후 Windows 작업) `git pull` 후 진행. 스케줄러·08:00 보고서는 11-20부터 매일 정시 1회 발송, 13개 프로젝트 동기화 정상
+- 미해결 장애 3건 점검
+  - #51 IssueFlow `[이상 징후] 연속 3회 실패`: 12-04~05 실패 3회 뒤 최근 2회 성공으로 이미 복구됐는데 ‘최근 5회 중 3회 실패’(주의)로 계속 감지되고, 심각일 때 만든 장애가 주의로 내려와도 닫히지 않음 → **HQ 버그**
+  - #52 청약 daily-brief(12-06 06:55 dispatch) 실패: 수집·보고서 생성은 됐고 카카오 발송만 실패(`state` 브랜치 `delivery_status: FAILED`, 0통, 3주 만의 첫 실패, 토큰 파일 변경 없음). 미발송이면 백업 cron이 다시 보내는 구조라 대기. 비공개 저장소·`gh` 없음으로 로그 원문은 미확인
+  - #45 CloudRepo 미실행: 12-04·05 03:00 백업이 없었음(Mac 꺼짐 추정). 12-06 08:00 따라잡기·CLI 백업 2건 성공 후 자동 해결
+- 이전 오탐 확인: 12-03 청약·고정비 ‘실행 시간 7배(3분, 중앙값 0분)’ 심각 장애 — 백업 cron이 ‘이미 보냄’으로 20초 만에 끝나 중앙값이 0분대가 된 탓
+- HQ 수정(`e68c362`): ① 반복 실패 뒤 최신 실행 2회 연속 성공이면 `FAILURE_BURST` 미감지(`FAILURE_RECOVERY_SUCCESSES`) ② 심각→주의로 내려오면 자동 등록한 장애 종료(다시 심각해지면 새로 등록) ③ 실행 시간 급증 ‘심각’은 증가량 10분 이상일 때만(`DURATION_CRITICAL_DELTA_SECONDS`), 미만은 주의
+- 검증: typecheck·lint 통과, `npm test` 144개 통과(테스트 3개 추가). 운영 배포(버전 `2184ca19`, migration 없음) → 08:20 KST 점검에서 IssueFlow 이상 징후·장애 #51 자동 해결. 남은 미해결 장애는 #52 1건
