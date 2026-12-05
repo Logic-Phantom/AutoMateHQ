@@ -122,6 +122,35 @@ describe('이상 징후 판정', () => {
     expect(a.title).toContain('연속 3회');
   });
 
+  it('반복 실패 뒤 최신 실행이 2회 연속 성공하면 복구로 보고 반복 실패를 올리지 않는다', () => {
+    const ok = Array.from({ length: 5 }, (_, i) => runAt(i + 5, 'success'));
+    const r = detectAnomalies(
+      input([
+        runAt(0.1, 'success'),
+        runAt(0.5, 'success'),
+        runAt(1, 'failure'),
+        runAt(2, 'failure'),
+        runAt(3, 'failure'),
+        ...ok,
+      ]),
+    );
+    expect(r.anomalies.some((a) => a.type === 'FAILURE_BURST')).toBe(false);
+    // 한 번만 성공했으면 아직 복구로 보지 않는다(5회 중 3회 실패 → 주의)
+    const once = detectAnomalies(
+      input([runAt(0.1, 'success'), runAt(1, 'failure'), runAt(2, 'failure'), runAt(3, 'failure'), ...ok]),
+    );
+    expect(once.anomalies.find((a) => a.type === 'FAILURE_BURST')?.severity).toBe('WARNING');
+  });
+
+  it('중앙값이 0분대인 짧은 작업은 4배를 넘어도 증가량이 10분 미만이면 심각으로 올리지 않는다', () => {
+    // 백업 cron이 ‘이미 보냄’으로 20초 만에 끝나는 프로젝트의 정상 실행(3분)
+    const base = Array.from({ length: 8 }, (_, i) => runAt(i + 1, 'success', 20 + i));
+    const a = detectAnomalies(input([runAt(0.1, 'success', 180), ...base])).anomalies.find(
+      (x) => x.type === 'DURATION_SPIKE',
+    );
+    expect(a?.severity).toBe('WARNING');
+  });
+
   it('취소·건너뜀·진행 중은 실패율에 넣지 않는다(수집 오류도 run이 아니므로 제외)', () => {
     const runs = [
       runAt(0.1, 'cancelled'),

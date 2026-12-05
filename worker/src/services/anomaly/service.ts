@@ -101,6 +101,7 @@ export async function scanAnomalies(db: Db, now: Date, opts: { projectId?: numbe
   const transitions: AnomalyTransition[] = [];
   const baselines: ScanResult['baselines'] = [];
   const seen = new Set<string>();
+  const deescalated: string[] = [];
   const scannedProjects = new Set<number>();
   let detected = 0;
 
@@ -180,6 +181,8 @@ export async function scanAnomalies(db: Db, now: Date, opts: { projectId?: numbe
         ),
       );
       if (newSignal) writes.push(observationStmt(db, fp, a, iso));
+      // 심각에서 내려오면 그때 자동 등록한 장애는 닫는다(장애는 심각만 등록). 다시 심각해지면 linkIncident가 새로 연다
+      if (existing.severity === 'CRITICAL' && a.severity !== 'CRITICAL' && existing.incident_id) deescalated.push(fp);
       // 무시한 이상 징후는 알림·장애 등록을 다시 하지 않는다
       if (
         existing.status !== 'ignored' &&
@@ -216,6 +219,7 @@ export async function scanAnomalies(db: Db, now: Date, opts: { projectId?: numbe
 
   // 해결된 이상 징후에서 만든 장애도 닫는다(같은 fingerprint)
   for (const t of transitions) if (t.kind === 'resolved') await resolveByFingerprint(db, t.fingerprint, now);
+  for (const fp of deescalated) await resolveByFingerprint(db, fp, now);
 
   // 심각 이상 징후 → 장애 등록(fingerprint로 중복 방지)
   const incidentsCreated: number[] = [];

@@ -205,6 +205,23 @@ describe('이상 징후 → 장애 → 분석 흐름', () => {
     expect(list.data).toHaveLength(1);
   });
 
+  it('심각에서 주의로 내려오면 자동 등록한 장애를 닫고, 이상 징후는 주의로 유지한다', async () => {
+    const { h, latest } = await spiking();
+    await h.request('POST', '/api/anomalies/scan', {});
+    expect(h.db.count('incidents', `status='open'`)).toBe(1);
+    h.db.raw.prepare(`UPDATE runs SET duration_seconds=900 WHERE id=?`).run(latest); // 약 3배 → 주의
+    await h.request('POST', '/api/anomalies/scan', {});
+    expect(h.db.get<{ severity: string; status: string }>(`SELECT severity, status FROM anomalies`)).toMatchObject({
+      severity: 'WARNING',
+      status: 'open',
+    });
+    expect(h.db.count('incidents', `status='open'`)).toBe(0);
+    // 다시 심각해지면 장애를 새로 연다
+    h.db.raw.prepare(`UPDATE runs SET duration_seconds=1800 WHERE id=?`).run(latest);
+    await h.request('POST', '/api/anomalies/scan', {});
+    expect(h.db.count('incidents', `status='open'`)).toBe(1);
+  });
+
   it('Routine 미연결이면 규칙 기반 분석만 하고 AI 완료로 표시하지 않는다. 진행 중 분석이 있으면 중복 요청을 막는다', async () => {
     const { h } = await spiking();
     await h.request('POST', '/api/anomalies/scan', {});

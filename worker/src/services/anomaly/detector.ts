@@ -98,6 +98,13 @@ export const DURATION_SPIKE_RATIO = 2;
 export const DURATION_CRITICAL_RATIO = 4;
 /** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
 export const MIN_DURATION_DELTA_SECONDS = 120;
+/**
+ * 심각(장애 등록·즉시 알림)은 절대 증가량도 커야 한다. 백업 cron이 ‘이미 보냄’으로 몇십 초 만에 끝나는 프로젝트는
+ * 중앙값이 0분대라 3분짜리 정상 실행도 4배를 넘는다(2026-12-03 청약·고정비 오탐)
+ */
+export const DURATION_CRITICAL_DELTA_SECONDS = 600;
+/** 반복 실패 뒤 최신 완료 실행이 이만큼 연달아 성공하면 복구로 보고 반복 실패를 올리지 않는다 */
+export const FAILURE_RECOVERY_SUCCESSES = 2;
 /** 반복 누락은 ‘지금’의 문제일 때만 알린다. 마지막 누락이 이보다 오래됐으면(이후 계속 정상) 올리지 않는다 */
 export const MISS_RECENCY_DAYS = 7;
 /** 기준(이전 회차)이 없을 때 예약 지연은 유예 시간의 이 비율을 넘어야 이상으로 본다(유예 안의 지연은 설계상 허용) */
@@ -158,7 +165,10 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
       out.push({
         type: 'DURATION_SPIKE',
         scope,
-        severity: ratio >= DURATION_CRITICAL_RATIO && !wallClockOnly ? 'CRITICAL' : 'WARNING',
+        severity:
+          ratio >= DURATION_CRITICAL_RATIO && cur - med >= DURATION_CRITICAL_DELTA_SECONDS && !wallClockOnly
+            ? 'CRITICAL'
+            : 'WARNING',
         title: `${workflow} 실행 시간이 평소의 ${round1(ratio)}배(${mins(cur * 1000)}분, 중앙값 ${mins(med * 1000)}분)${
           wallClockOnly ? ' · 기기 잠자기 시간 포함 가능' : ''
         }`,
@@ -234,7 +244,11 @@ function failureAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number 
       if (r.status === 'failure') streak++;
       else break;
     }
-    if (fails >= 3 || streak >= 3) {
+    // 실패 뒤 최신 실행이 연달아 성공했으면 복구된 것이다(2026-12-05 IssueFlow: 복구 후에도 ‘5회 중 3회 실패’가 남음)
+    const recovered = completed
+      .slice(0, FAILURE_RECOVERY_SUCCESSES)
+      .every((r) => r.status === 'success');
+    if (!recovered && (fails >= 3 || streak >= 3)) {
       const lastFail = completed.find((r) => r.status === 'failure')!;
       out.push({
         type: 'FAILURE_BURST',
