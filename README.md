@@ -71,7 +71,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 
 | # | 작업 | 메모 |
 |---|---|---|
-| 3.0 | ~~3.0-A Agent 운영 반영~~ **완료(2026-12-07)** | 원격 D1 migration 0003 적용 확인(`migrations list --remote`: 적용할 것 없음), 3.2 UI와 함께 `npm run deploy`로 배포. 배포 후 `/api/health` 200·로그인·AI 에이전트 메뉴 동작 확인 |
+| 3.0 | ~~3.0-A Agent 운영 반영~~ **완료(2026-12-07)** | 원격 D1 migration 0003 적용 확인(`migrations list --remote`: 적용할 것 없음), 3.2 UI와 함께 `npm run deploy`로 배포(버전 `96bb4688`, 배포 전 D1 북마크 `00000ab9-00000000-0000513a-…`). `/api/health` 200·새 번들 응답 확인. **남은 확인: 운영에서 로그인 → AI 에이전트 메뉴 → “오늘 전체 프로젝트 상태를 확인해 줘” 실행(사용자)** |
 | 0 | **JARVIS 예약 실행 확인** | 2026-11-19 확인: 판정은 ‘정상’이지만 06:47·07:07·07:37 예약 실행이 하나도 시작되지 않았고, 10:07 수동 실행만 성공했다. JARVIS에 백업 cron 08:23·10:43이 추가됐으므로(`8145082`) 2026-11-20 아침 `schedule` 실행이 수집되는지 확인. Claude Routine 저장소 추가·첫 AUDIT 완료(비공개 저장소 접근·결과 회신 정상) |
 | 1 | ~~DevVibe Heartbeat 연결~~ → **완료(커밋 감시로 대체)** | 루틴이 매일 `[자동 갱신]` 커밋을 남기므로 HQ가 커밋으로 감시. 루틴 수정·secret 불필요(docs/GITHUB_SETUP.md “저장소 커밋 감시”) |
 | 2 | ~~Routine 결과 회신 허용~~ **완료(2026-11-16)** | 루틴이 쓰는 claude.ai 클라우드 환경 `Default`의 네트워크 허용 도메인에 `automatehq.dlacoaud96.workers.dev` 추가(제한됨 모드 유지, 이 도메인 1개만). 다음 AUDIT 호출부터 HQ 콜백이 도착해 대시보드에 결과가 ‘완료’로 표시되는지 확인 필요. `Default` 환경은 다른 루틴(StrangeRecords·DevVibe·FactBokAI)도 쓰므로 이 도메인만 추가했다 |
@@ -459,4 +459,4 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 ### 2026-12-07 — 3.2 UI/UX 개편·운영 배포
 - 전체 화면 레퍼런스 스타일로 재디자인(바탕 빛번짐·둥근 카드·알약형 메뉴), 문구 한국어화, 개요 레이아웃 재구성, 운영 화면 필터·Inspector·목록/상세, 라우트 지연 로딩
 - E2E 10개 추가, 승인 테스트를 반복 실행에 안전하게 수정
-- 3.0-A + 3.2를 운영에 배포(원격 migration은 이미 적용 상태)
+- 3.0-A + 3.2를 운영에 배포(PR #2 병합 `28e7b26`, Worker 버전 `96bb4688`, 원격 migration은 이미 적용 상태). `/api/health` 200 확인
