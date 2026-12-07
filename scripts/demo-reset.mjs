@@ -32,6 +32,8 @@ const projects = [
 
 const sql = [
   // 외래 키 순서: 참조하는 쪽부터 지운다
+  // 3.0-A Agent 테이블(프로젝트를 참조하므로 먼저 비운다)
+  'DELETE FROM agent_approvals; DELETE FROM agent_task_steps; DELETE FROM agent_tasks; DELETE FROM agent_memories;',
   // 2.0 테이블(참조하는 쪽부터)
   'DELETE FROM anomaly_observations; DELETE FROM runbook_executions; DELETE FROM ai_analyses; DELETE FROM anomalies; DELETE FROM project_health_snapshots;',
   "DELETE FROM settings WHERE key = 'anomaly_last_scan';",

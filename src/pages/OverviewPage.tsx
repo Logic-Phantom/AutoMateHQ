@@ -8,7 +8,7 @@ import { fmtDateTime, fmtRelative } from '@/lib/format';
 import type { OverviewDto, RunRow } from '@/types/api';
 import { CHART, ChartTooltip, Legend, RunStrip, SegmentedBar, Sparkline, STATUS_COLOR, STRIP_LEGEND, type StripCell } from '@/components/charts';
 import { OpsKpiRow, OpsSections } from '@/components/OpsDashboard';
-import { Badge, Button, EmptyState, ErrorBox, ExternalLink, integrationTone, Loading, PageHeader, Panel, runTone, STATUS_META, StatusBadge, cx } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorBox, ExternalLink, integrationTone, Loading, Panel, runTone, STATUS_META, StatusBadge, cx } from '@/components/ui';
 
 interface StatsDto {
   dates: string[];
@@ -20,10 +20,10 @@ const short = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}
 
 function StatTile({ label, value, sub, trend, trendLabel, trendColor }: { label: string; value: number; sub?: string; trend?: number[]; trendLabel?: string; trendColor?: string }) {
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 sm:flex-row sm:items-end">
+    <div className="flex flex-col justify-between gap-3 bg-surface px-5 py-4 sm:flex-row sm:items-end">
       <div className="min-w-0">
-        <p className="text-label font-medium whitespace-nowrap text-ink-mute">{label}</p>
-        <p className="tabular mt-1 text-metric font-semibold text-ink">{value.toLocaleString('ko-KR')}</p>
+        <p className="text-xs font-medium whitespace-nowrap text-ink-mute">{label}</p>
+        <p className="metric mt-2 text-metric font-semibold text-ink">{value.toLocaleString('ko-KR')}</p>
         {sub && <p className="mt-1.5 text-xs whitespace-nowrap text-ink-mute">{sub}</p>}
       </div>
       {trend && <Sparkline values={trend} label={trendLabel ?? label} color={trendColor} />}
@@ -57,24 +57,48 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader
-        title="운영 현황"
-        description={`${fmtDateTime(d.generatedAt)} 기준 · 모든 시간은 한국 시간`}
-        actions={
+      {/* 히어로: 지금 상태를 한 문장으로. 숫자는 형광펜 강조, 오른쪽은 14일 실행 추이 */}
+      <header className="mb-8 grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-end">
+        <div className="min-w-0">
+          <div className="eyebrow flex items-center gap-2">
+            <span aria-hidden className="live-dot size-1.5 rounded-full bg-ok" />
+            <h1 className="font-medium text-ink-soft">운영 현황</h1>
+            <span>· {fmtDateTime(d.generatedAt)} KST</span>
+          </div>
+          <p className="mt-4 text-[clamp(28px,4.2vw,46px)] leading-[1.12] font-semibold tracking-[-0.045em] text-ink">
+            <Headline active={d.kpi.activeProjects} failed={d.kpi.failed} attention={d.kpi.attention} />
+          </p>
+          <p className="mt-4 text-sm text-ink-mute">
+            24시간 실행 {d.kpi.runs24h}회 · 실패 {d.kpi.failures24h}회 · 미해결 장애 {d.openIncidents.length}건
+            {d.kpi.unknown > 0 && <> · 확인 불가 {d.kpi.unknown}개는 정상으로 세지 않음</>}
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-3 lg:items-end">
           <Button onClick={() => void Promise.all([overview.refetch(), stats.refetch(), timeline.refetch()])} loading={overview.isFetching}>
             <RefreshCw className="size-3.5" aria-hidden /> 새로고침
           </Button>
-        }
-      />
+          {runsTrend.length > 1 && (
+            <div className="w-full max-w-sm">
+              <div className="flex items-baseline justify-between">
+                <span className="eyebrow">runs / 14d</span>
+                <span className="metric text-lg">{total14.toLocaleString('ko-KR')}</span>
+              </div>
+              <div className="mt-1.5">
+                <Sparkline values={runsTrend} label="최근 14일 일별 실행 수" width={384} height={64} fluid />
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
 
       {/* 1행: 상태 분포 + 실행 통계 */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
-        <section className="col-span-2 rounded-lg lg:col-span-1 border border-line bg-surface px-4 py-3.5" aria-label="프로젝트 상태 분포">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line shadow-hairline lg:grid-cols-[1.4fr_1fr_1fr]">
+        <section className="col-span-2 bg-surface px-5 py-4 lg:col-span-1" aria-label="프로젝트 상태 분포">
           <div className="flex items-baseline justify-between">
-            <p className="text-label font-medium text-ink-mute">활성 프로젝트</p>
+            <p className="text-xs font-medium text-ink-mute">활성 프로젝트</p>
             <Link to="/projects" className="text-xs text-brand-ink hover:underline">관리</Link>
           </div>
-          <p className="tabular mt-1 text-metric font-semibold">{d.kpi.activeProjects}</p>
+          <p className="metric mt-2 text-metric font-semibold">{d.kpi.activeProjects}</p>
           <div className="mt-3">
             <SegmentedBar parts={statusParts} label="프로젝트 상태 분포" height={10} />
           </div>
@@ -91,7 +115,7 @@ export function OverviewPage() {
       <OpsKpiRow />
 
       {/* 3행: 14일 추이 차트 + 사이드 */}
-      <div className="mt-3 grid gap-3 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel title="최근 14일 실행 결과" className="lg:col-span-2" actions={<Legend items={[{ label: '성공', color: CHART.good }, { label: '실패', color: CHART.critical }, { label: '기타(취소·건너뜀·진행)', color: CHART.neutral }]} />}>
           {stats.isLoading ? (
             <Loading />
@@ -123,7 +147,7 @@ export function OverviewPage() {
           )}
         </Panel>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Panel title={`오늘 ${DAILY_REPORT_TIME_LABEL} 카카오 보고서`} actions={<Link to="/notifications" className="text-xs text-brand-ink hover:underline">설정</Link>}>
             {d.todayReport ? (
               <div className="space-y-1.5 text-sm">
@@ -156,7 +180,7 @@ export function OverviewPage() {
       </div>
 
       {/* 3행: 프로젝트 상태 + 14일 스트립 */}
-      <Panel title="프로젝트별 상태" className="mt-3" actions={<Legend items={STRIP_LEGEND} />}>
+      <Panel title="프로젝트별 상태" className="mt-4" actions={<Legend items={STRIP_LEGEND} />}>
         {active.length === 0 ? (
           <EmptyState title="등록된 활성 프로젝트가 없습니다.">
             <Link to="/projects" className="text-brand-ink hover:underline">프로젝트를 등록</Link>하거나 <Link to="/settings" className="text-brand-ink hover:underline">온보딩 체크리스트</Link>를 확인하세요.
@@ -185,7 +209,7 @@ export function OverviewPage() {
       <OpsSections />
 
       {/* 장애·타임라인·예정 */}
-      <div className="mt-3 grid gap-3 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel title="미해결 장애" actions={<Link to="/incidents" className="text-xs text-brand-ink hover:underline">전체</Link>}>
           {d.openIncidents.length === 0 ? (
             <p className="text-sm text-ink-mute">미해결 장애가 없습니다.</p>
@@ -251,5 +275,23 @@ function ConnRow({ label, status }: { label: string; status: string | undefined 
       <span className="text-ink-soft">{label}</span>
       <Badge tone={integrationTone(s)}>{INTEGRATION_STATUS_LABEL[s as keyof typeof INTEGRATION_STATUS_LABEL] ?? s}</Badge>
     </li>
+  );
+}
+
+function Headline({ active, failed, attention }: { active: number; failed: number; attention: number }) {
+  if (active === 0) return <>아직 감시 중인 프로젝트가 없습니다.</>;
+  if (!failed && !attention)
+    return (
+      <>
+        프로젝트 {active}개, 모두 <span className="mark-ok">정상</span>으로 돌고 있습니다.
+      </>
+    );
+  return (
+    <>
+      프로젝트 {active}개 중 {failed > 0 && <span className="mark-fail">{failed}개 실패</span>}
+      {failed > 0 && attention > 0 && ', '}
+      {attention > 0 && <span className="mark-warn">{attention}개 확인 필요</span>}
+      {failed > 0 ? '입니다.' : '합니다.'}
+    </>
   );
 }

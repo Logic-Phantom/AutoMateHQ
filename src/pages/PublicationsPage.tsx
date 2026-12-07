@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { PUBLICATION_STAGE_LABEL, type PublicationStage } from '@shared/constants';
 import { errorMessage, get } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { Badge, EmptyState, ErrorBox, ExternalLink, Loading, Notice, PageHeader, Panel, Table, Td, cx, type Tone } from '@/components/ui';
+import { Badge, EmptyState, ErrorBox, ExternalLink, Loading, MetricStrip, Notice, PageHeader, Panel, Table, Td, type Tone } from '@/components/ui';
+import { FilterTabs } from '@/components/ops';
+import { CHART, Legend, SegmentedBar } from '@/components/charts';
 
 interface Publication {
   id: number;
@@ -42,13 +44,20 @@ export function PublicationsPage() {
       <Notice tone="neutral">
         게시 확인은 공식 API(YouTube Data API·Instagram Graph API)만 사용합니다. 공식 API가 연결되지 않은 경우 파이프라인 Heartbeat 보고 기준으로 “게시 완료 보고됨”으로 표시하며, 플랫폼 검증과 구분합니다. 조회수·도달은 보고된 값만 표시하고 추정하지 않습니다.
       </Notice>
-      <div role="tablist" aria-label="플랫폼" className="my-3 flex gap-1">
-        {[['', '전체'], ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['other', '기타']].map(([v, l]) => (
-          <button key={v} role="tab" aria-selected={platform === v} onClick={() => setPlatform(v!)} className={cx('rounded-md px-3 py-1.5 text-sm', platform === v ? 'bg-ink text-surface' : 'text-ink-soft hover:bg-neutral-soft')}>
-            {l}
-          </button>
-        ))}
+      <div className="my-4">
+        <FilterTabs
+          label="플랫폼"
+          value={platform}
+          onChange={setPlatform}
+          options={[
+            { value: '', label: '전체' },
+            { value: 'youtube', label: 'YouTube' },
+            { value: 'instagram', label: 'Instagram' },
+            { value: 'other', label: '기타' },
+          ]}
+        />
       </div>
+      {!!pubs.data?.length && <PublicationSummary items={pubs.data} />}
       <Panel>
         {pubs.isLoading ? (
           <Loading />
@@ -84,5 +93,34 @@ export function PublicationsPage() {
         )}
       </Panel>
     </>
+  );
+}
+
+/** 게시 확인 출처 분포 — ‘파이프라인 성공 = 게시 완료’로 합치지 않는다 */
+function PublicationSummary({ items }: { items: Publication[] }) {
+  const published = items.filter((p) => p.status === 'published');
+  const parts = [
+    { key: 'official_api_verified', label: '공식 API 검증', color: CHART.good, value: published.filter((p) => p.verificationStatus === 'official_api_verified').length },
+    { key: 'heartbeat_reported', label: '게시 보고됨', color: CHART.series1, value: published.filter((p) => p.verificationStatus === 'heartbeat_reported').length },
+    { key: 'unverified', label: '게시·미검증', color: CHART.neutral, value: published.filter((p) => p.verificationStatus === 'unverified').length },
+    { key: 'failed', label: '실패', color: CHART.critical, value: items.filter((p) => p.status === 'failed').length },
+    { key: 'progress', label: '진행 중', color: CHART.warning, value: items.filter((p) => p.status !== 'published' && p.status !== 'failed').length },
+  ];
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+      <MetricStrip
+        cols={2}
+        items={[
+          { label: '게시 기록', value: items.length },
+          { label: '공식 API 검증', value: parts[0]!.value, sub: `게시 ${published.length}건 중` },
+        ]}
+      />
+      <Panel title="확인 출처별 분포">
+        <SegmentedBar label="게시 확인 출처 분포" height={8} parts={parts} />
+        <div className="mt-3">
+          <Legend items={parts.filter((p) => p.value > 0).map((p) => ({ label: p.label, color: p.color, value: p.value }))} />
+        </div>
+      </Panel>
+    </div>
   );
 }

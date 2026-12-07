@@ -27,13 +27,31 @@ export function LoginPage() {
   return (
     <div className="min-h-screen">
       {session?.mode === 'demo' && <SampleBanner />}
-      <div className="flex min-h-[80vh] items-center justify-center px-4">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-line bg-surface p-6">
+      <div className="mx-auto grid min-h-[86vh] max-w-6xl items-center gap-12 px-5 py-12 lg:grid-cols-[1.2fr_1fr] lg:px-10">
+        <section className="hidden lg:block" aria-label="소개">
+          <p className="eyebrow">~/login</p>
+          <h1 className="mt-5 text-[44px] leading-[1.1] font-semibold tracking-[-0.045em]">
+            흩어진 자동화를
+            <br />
+            <span className="mark-ok">한 화면</span>에서 지켜봅니다.
+          </h1>
+          <pre className="mt-10 max-w-lg overflow-hidden rounded-lg bg-ink p-5 font-mono text-[12px] leading-6 text-surface/80">
+            <span className="text-surface">$ hq status --all</span>
+            {`
+  projects   GitHub Actions · Heartbeat 감시
+  ops        이상 징후 → 장애 → Runbook 복구
+  agent      계획 → 승인 → 실행 → 검증
+  report     매일 08:00 카카오톡
+  cost       $0 · Cloudflare 무료 플랜`}
+            <span className="mt-1 block text-ok">✓ ready</span>
+          </pre>
+        </section>
+        <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-4 rounded-lg border border-line bg-surface p-7 shadow-overlay">
           <div className="flex items-center gap-3">
             <img src="/icon.webp" alt="" className="size-10 rounded-lg" />
             <div>
-              <h1 className="text-lg font-semibold">AI Automation HQ</h1>
-              <p className="text-xs text-ink-mute">관리자 로그인</p>
+              <h2 className="text-lg font-semibold tracking-tight">AI Automation HQ</h2>
+              <p className="eyebrow">admin · sign in</p>
             </div>
           </div>
           {session && !session.passwordConfigured && (

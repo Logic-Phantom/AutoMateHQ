@@ -5,7 +5,9 @@ import { SEVERITY_LABEL } from '@shared/constants';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
 import type { IncidentDto } from '@/types/api';
-import { Badge, Button, EmptyState, ErrorBox, Loading, Notice, PageHeader, Panel, Table, Td, cx } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorBox, Loading, MetricStrip, Notice, PageHeader, Panel, Table, Td } from '@/components/ui';
+import { FilterTabs } from '@/components/ops';
+import { BarList, CHART, Legend, SegmentedBar } from '@/components/charts';
 
 const FILTERS = [
   { value: '', label: '전체' },
@@ -31,19 +33,10 @@ export function IncidentsPage() {
   return (
     <>
       <PageHeader title="장애 관리" description="같은 원인(fingerprint)은 하나로 묶고, 반복 횟수와 최근 발생 시각을 갱신합니다." />
-      <div role="tablist" aria-label="상태 필터" className="mb-3 flex gap-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            role="tab"
-            aria-selected={status === f.value}
-            onClick={() => setStatus(f.value)}
-            className={cx('rounded-md px-3 py-1.5 text-sm', status === f.value ? 'bg-ink text-surface' : 'text-ink-soft hover:bg-neutral-soft')}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="mb-4">
+        <FilterTabs label="상태 필터" value={status} options={FILTERS} onChange={setStatus} />
       </div>
+      {!!incidents.data?.length && <IncidentSummary items={incidents.data} />}
       {analyze.data && (
         <div className="mb-3">
           <Notice tone={analyze.data.status === 'started' ? 'brand' : 'neutral'}>
@@ -90,5 +83,42 @@ export function IncidentsPage() {
         )}
       </Panel>
     </>
+  );
+}
+
+/** 심각도 묶음: 같은 색을 두 칸에 쓰지 않도록 ‘심각·높음’을 하나로 묶는다 */
+function IncidentSummary({ items }: { items: IncidentDto[] }) {
+  const count = (...sev: string[]) => items.filter((i) => sev.includes(i.severity)).length;
+  const parts = [
+    { key: 'high', label: `${SEVERITY_LABEL.critical}·${SEVERITY_LABEL.high}`, value: count('critical', 'high'), color: CHART.critical },
+    { key: 'medium', label: SEVERITY_LABEL.medium, value: count('medium'), color: CHART.warning },
+    { key: 'low', label: SEVERITY_LABEL.low, value: count('low'), color: CHART.neutral },
+  ];
+  const byProject = new Map<string, number>();
+  for (const i of items) byProject.set(i.projectName ?? '프로젝트 없음', (byProject.get(i.projectName ?? '프로젝트 없음') ?? 0) + 1);
+  const top = [...byProject.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const repeats = items.reduce((s, i) => s + i.occurrenceCount, 0);
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className="space-y-4">
+        <MetricStrip
+          cols={3}
+          items={[
+            { label: '장애 묶음', value: items.length },
+            { label: '높음 이상', value: parts[0]!.value, tone: parts[0]!.value ? 'fail' : undefined },
+            { label: '누적 발생', value: repeats, sub: '같은 원인 반복 포함' },
+          ]}
+        />
+        <Panel title="심각도 분포">
+          <SegmentedBar label="장애 심각도 분포" height={8} parts={parts} />
+          <div className="mt-3">
+            <Legend items={parts.filter((p) => p.value > 0).map((p) => ({ label: p.label, color: p.color, value: p.value }))} />
+          </div>
+        </Panel>
+      </div>
+      <Panel title="프로젝트별 장애">
+        <BarList unit="건" color={CHART.series1} items={top.map(([label, value]) => ({ label, value }))} />
+      </Panel>
+    </div>
   );
 }
