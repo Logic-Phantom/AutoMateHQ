@@ -29,29 +29,28 @@ export function LoginPage() {
       {session?.mode === 'demo' && <SampleBanner />}
       <div className="mx-auto grid min-h-[86vh] max-w-6xl items-center gap-12 px-5 py-12 lg:grid-cols-[1.2fr_1fr] lg:px-10">
         <section className="hidden lg:block" aria-label="소개">
-          <p className="eyebrow">~/login</p>
-          <h1 className="mt-5 text-[44px] leading-[1.1] font-semibold tracking-[-0.045em]">
-            흩어진 자동화를
-            <br />
-            <span className="mark-ok">한 화면</span>에서 지켜봅니다.
+          <p className="eyebrow">AI Automation HQ · 운영 콘솔</p>
+          <h1 className="mt-5 text-[56px] leading-[1.04] font-semibold tracking-[-0.05em]">
+            <span className="animate-rise block">흩어진 자동화를</span>
+            <span className="animate-rise block text-headline" style={{ animationDelay: '80ms' }}>한 화면에서 지켜봅니다.</span>
           </h1>
-          <pre className="mt-10 max-w-lg overflow-hidden rounded-lg bg-ink p-5 font-mono text-[12px] leading-6 text-surface/80">
-            <span className="text-surface">$ hq status --all</span>
+          <pre className="mt-10 max-w-lg overflow-hidden rounded-lg bg-inverse p-5 font-mono text-[12px] leading-6 text-inverse-mute">
+            <span className="text-inverse-ink">$ hq 상태 --전체</span>
             {`
-  projects   GitHub Actions · Heartbeat 감시
-  ops        이상 징후 → 장애 → Runbook 복구
-  agent      계획 → 승인 → 실행 → 검증
-  report     매일 08:00 카카오톡
-  cost       $0 · Cloudflare 무료 플랜`}
-            <span className="mt-1 block text-ok">✓ ready</span>
+  프로젝트   GitHub Actions · Heartbeat 감시
+  운영       이상 징후 → 장애 → 복구 Runbook
+  에이전트   계획 → 승인 → 실행 → 검증
+  보고서     매일 정기 카카오톡 보고
+  비용       0원 · Cloudflare 무료 플랜`}
+            <span className="caret mt-1 block text-ok">준비 완료</span>
           </pre>
         </section>
-        <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-4 rounded-lg border border-line bg-surface p-7 shadow-overlay">
+        <form onSubmit={submit} className="animate-enter mx-auto w-full max-w-sm space-y-4 card p-8">
           <div className="flex items-center gap-3">
-            <img src="/icon.webp" alt="" className="size-10 rounded-lg" />
+            <span aria-hidden className="flex h-9 items-center rounded-md bg-ink px-2 font-mono text-sm font-semibold text-canvas">HQ</span>
             <div>
               <h2 className="text-lg font-semibold tracking-tight">AI Automation HQ</h2>
-              <p className="eyebrow">admin · sign in</p>
+              <p className="eyebrow">관리자 로그인</p>
             </div>
           </div>
           {session && !session.passwordConfigured && (

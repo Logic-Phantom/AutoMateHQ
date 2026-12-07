@@ -55,8 +55,8 @@ export function AgentMemoryPage() {
   return (
     <>
       <PageHeader
-        title="AI Agent"
-        description="Agent가 계획을 만들 때 참고하는 선호·프로젝트 규칙·운영 사실입니다. 기억은 권한이나 승인 정책을 바꾸지 않고, 토큰·비밀번호 같은 비밀 값은 저장하지 않습니다."
+        title="프로젝트 기억"
+        description="에이전트가 계획을 만들 때 참고하는 선호·프로젝트 규칙·운영 사실입니다. 기억은 권한이나 승인 정책을 바꾸지 않고, 토큰·비밀번호 같은 비밀 값은 저장하지 않습니다."
         actions={
           <Button variant="primary" onClick={() => setEditing('new')}>
             <Plus className="size-4" aria-hidden />

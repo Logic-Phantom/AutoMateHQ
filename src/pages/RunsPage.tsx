@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { RUN_STATUS_LABEL, RUN_STATUSES, type RunStatus } from '@shared/constants';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDateTime, fmtDuration, newIdempotencyKey } from '@/lib/format';
 import type { ProjectDto, RunRow } from '@/types/api';
-import { Badge, Button, EmptyState, ErrorBox, ExternalLink, inputCls, Loading, MetricStrip, Modal, Notice, PageHeader, Panel, runTone, Table, Td } from '@/components/ui';
+import { Badge, Button, Drawer, EmptyState, ErrorBox, ExternalLink, FilterBar, inputCls, KeyValues, Loading, MetricStrip, Modal, Notice, PageHeader, Panel, runTone, Table, Td } from '@/components/ui';
 import { CHART, DailyStackChart, Legend, Sparkline } from '@/components/charts';
 
 interface RunDetail {
@@ -16,10 +17,28 @@ interface RunDetail {
 
 export function RunsPage() {
   const qc = useQueryClient();
-  const [projectId, setProjectId] = useState('');
-  const [status, setStatus] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // 필터는 URL과 같이 움직인다(대시보드 차트·모자이크에서 넘어온 기간·프로젝트를 그대로 적용)
+  const [params, setParams] = useSearchParams();
+  const [projectId, setProjectId] = useState(params.get('projectId') ?? '');
+  const [status, setStatus] = useState(params.get('status') ?? '');
+  const [from, setFrom] = useState(params.get('from') ?? '');
+  const [to, setTo] = useState(params.get('to') ?? '');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (projectId) next.set('projectId', projectId);
+    if (status) next.set('status', status);
+    if (from) next.set('from', from);
+    if (to) next.set('to', to);
+    setParams(next, { replace: true });
+  }, [projectId, status, from, to, setParams]);
+  const resetFilters = () => {
+    setProjectId('');
+    setStatus('');
+    setFrom('');
+    setTo('');
+    setSearch('');
+  };
   const [selected, setSelected] = useState<RunRow | null>(null);
   const [rerunTarget, setRerunTarget] = useState<RunRow | null>(null);
   const [idemKey, setIdemKey] = useState(newIdempotencyKey());
@@ -45,18 +64,19 @@ export function RunsPage() {
       <PageHeader title="실행 이력" description="GitHub Actions와 Heartbeat 실행 기록. 시간은 한국 시간." />
       <RunTrend />
       <Panel>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <select aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} w-auto`}>
+        <FilterBar onReset={resetFilters} active={!!(projectId || status || from || to || search)}>
+          <input aria-label="실행 검색" placeholder="워크플로·오류 검색" value={search} onChange={(e) => setSearch(e.target.value)} className={`${inputCls} !w-48`} />
+          <select aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} !w-auto`}>
             <option value="">모든 프로젝트</option>
             {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <select aria-label="상태" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} w-auto`}>
+          <select aria-label="상태" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} !w-auto`}>
             <option value="">모든 상태</option>
             {RUN_STATUSES.map((s) => <option key={s} value={s}>{RUN_STATUS_LABEL[s]}</option>)}
           </select>
-          <label className="flex items-center gap-1 text-xs text-ink-soft">시작일 <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} w-auto`} /></label>
-          <label className="flex items-center gap-1 text-xs text-ink-soft">종료일 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} w-auto`} /></label>
-        </div>
+          <label className="flex items-center gap-1 text-xs text-ink-soft">시작일 <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !w-auto`} /></label>
+          <label className="flex items-center gap-1 text-xs text-ink-soft">종료일 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !w-auto`} /></label>
+        </FilterBar>
         {runs.isLoading ? (
           <Loading />
         ) : runs.error ? (
@@ -65,7 +85,7 @@ export function RunsPage() {
           <EmptyState title="조건에 맞는 실행 기록이 없습니다.">필터를 줄이거나 기간을 넓혀 보세요.</EmptyState>
         ) : (
           <Table head={['시작', '프로젝트', '워크플로/단계', '상태', '소요', '오류', '링크', '']}>
-            {runs.data.map((r) => (
+            {runs.data.filter((r) => !search.trim() || `${r.projectName} ${r.workflowName ?? ''} ${r.stage ?? ''} ${r.safeErrorMessage ?? ''} ${r.errorCode ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())).map((r) => (
               <tr key={r.id}>
                 <Td className="tabular whitespace-nowrap">
                   <button type="button" className="text-left hover:underline" onClick={() => setSelected(r)}>{fmtDateTime(r.startedAt)}</button>
@@ -130,7 +150,29 @@ export function RunsPage() {
         )}
       </Modal>
 
-      <Modal open={selected !== null} title="실행 상세" onClose={() => setSelected(null)} footer={<Button onClick={() => setSelected(null)}>닫기</Button>}>
+      <Drawer
+        open={selected !== null}
+        eyebrow={selected ? `${selected.projectName} · ${fmtDateTime(selected.startedAt)}` : ''}
+        title={selected ? `실행 상세 · ${selected.workflowName ?? selected.sourceType}` : '실행 상세'}
+        onClose={() => setSelected(null)}
+        footer={
+          <>
+            {selected?.externalUrl && <a href={selected.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md border border-line px-3 text-label">GitHub에서 보기</a>}
+            <Button onClick={() => setSelected(null)}>닫기</Button>
+          </>
+        }
+      >
+        {selected && (
+          <div className="mb-5">
+            <KeyValues
+              items={[
+                { k: '상태', v: <Badge tone={runTone(selected.status)}>{RUN_STATUS_LABEL[selected.status as RunStatus] ?? selected.status}</Badge> },
+                { k: '소요', v: fmtDuration(selected.durationSeconds) },
+                { k: '출처', v: selected.sourceType === 'github_actions' ? 'GitHub Actions' : selected.sourceType === 'github_commits' ? 'GitHub 커밋' : 'Heartbeat' },
+              ]}
+            />
+          </div>
+        )}
         {detail.isLoading ? (
           <Loading />
         ) : detail.data ? (
@@ -139,7 +181,7 @@ export function RunsPage() {
               {(['status', 'stage', 'branch', 'commit_sha', 'trigger_type', 'run_attempt', 'error_code', 'safe_error_message', 'summary'] as const).map((k) =>
                 detail.data.run[k] !== null && detail.data.run[k] !== undefined ? (
                   <div key={k} className="contents">
-                    <dt className="text-ink-mute">{k}</dt>
+                    <dt className="text-ink-mute">{RUN_FIELD_LABEL[k]}</dt>
                     <dd className="break-all">{String(detail.data.run[k])}</dd>
                   </div>
                 ) : null,
@@ -169,10 +211,22 @@ export function RunsPage() {
             )}
           </div>
         ) : null}
-      </Modal>
+      </Drawer>
     </>
   );
 }
+
+const RUN_FIELD_LABEL: Record<string, string> = {
+  status: '상태',
+  stage: '단계',
+  branch: '브랜치',
+  commit_sha: '커밋',
+  trigger_type: '트리거',
+  run_attempt: '시도 횟수',
+  error_code: '오류 코드',
+  safe_error_message: '오류 내용',
+  summary: '요약',
+};
 
 const RUN_SERIES = [
   { key: 'success', label: '성공', color: CHART.good },
@@ -183,7 +237,7 @@ const RUN_SERIES = [
 /** 최근 14일 전체 실행 추이(대시보드와 같은 집계 API) */
 function RunTrend() {
   const q = useQuery({
-    queryKey: ['stats'],
+    queryKey: ['stats', 14],
     queryFn: () => get<{ daily: { date: string; success: number; failure: number; other: number }[] }>('/api/overview/stats?days=14'),
   });
   const daily = q.data?.daily ?? [];

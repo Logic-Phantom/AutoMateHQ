@@ -2,128 +2,243 @@
 @import 'tailwindcss';
 
 /*
- * 디자인 토큰(3.0)
- * - 중립색 90% 이상, 따뜻한 near-black 잉크(#000 금지). 주 버튼은 잉크색, 파랑은 데이터·링크·포커스에만(보라 금지).
- * - 개발 도구 느낌: 옅은 점 격자 캔버스, 모노 라벨(경로·그룹명·숫자), 헤어라인 구분, 12px 컨테이너 반경.
- * - 차트 색은 dataviz 기준 값. 상태색은 예약이며 항상 라벨·범례와 함께 쓴다.
+ * 디자인 토큰(3.2 · Soft Light Workspace)
+ * - 차가운 라이트 그레이 바탕 위에 라벤더·블루 빛번짐을 은은하게 깔고, 흰 카드를 부드러운 그림자로 띄운다.
+ * - 카드 모서리 18px, 칩·버튼은 알약형. 강조색은 인디고 블루 하나, 상태색은 항상 라벨과 함께.
+ * - 반전(다크) 카드는 한 화면에 하나(다음 작업). 모션 120~200ms, 모션 감소 설정 존중.
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, 'Pretendard Variable', Pretendard, monospace;
 
-  --color-canvas: #f6f6f3; /* 페이지 바탕 */
-  --color-surface: #ffffff; /* 패널·차트 표면 */
-  --color-sunken: #f1f1ed; /* 표 머리·보조 바탕 */
-  --color-line: #e6e5df; /* 헤어라인 */
-  --color-line-strong: #cfcec6;
-  --color-ink: #1c1b19; /* 본문(7:1 이상) */
-  --color-ink-soft: #52514e; /* 보조 텍스트 */
-  --color-ink-mute: #706e68; /* 라벨·메타(4.5:1 이상) */
+  --color-canvas: #f4f5f9; /* 페이지 바탕(차가운 라이트 그레이) */
+  --color-surface: #ffffff; /* 카드 표면 */
+  --color-sunken: #f1f2f7; /* 보조 바탕·표 머리·세그먼트 트랙 */
+  --color-raised: #f7f8fc; /* hover 행 */
+  --color-line: #e7e8f0; /* 헤어라인 */
+  --color-line-strong: #d3d5e2;
+  --color-ink: #12131a; /* 본문 */
+  --color-ink-soft: #3f4256; /* 보조 텍스트 */
+  --color-ink-mute: #6b6f86; /* 라벨·메타(4.5:1 이상) */
+  --color-ink-faint: #a9acc2; /* 장식·구분자(텍스트 전용 아님) */
+  --color-headline: #4f557e; /* 헤드라인 두 번째 톤(슬레이트 인디고, 큰 글자 전용) */
 
-  --color-brand: #2a78d6; /* 유일한 강조색: 주 버튼·포커스·선택 상태·차트 1번 */
-  --color-brand-ink: #1c5cab; /* 강조색 텍스트(링크) */
-  --color-brand-soft: #eaf2fc;
+  /* 반전 표면(다음 작업 카드) */
+  --color-inverse: #15161d;
+  --color-inverse-ink: #f5f6fb;
+  --color-inverse-mute: #9a9db3;
+  --color-inverse-line: #2c2e3b;
 
-  /* 상태(예약): 아이콘+라벨과 함께만 쓴다 */
-  --color-ok: #0ca30c;
-  --color-ok-ink: #006300;
-  --color-ok-soft: #eaf6ea;
-  --color-fail: #d03b3b;
-  --color-fail-ink: #b02a2a;
-  --color-fail-soft: #fbecec;
-  --color-warn: #fab219;
-  --color-warn-ink: #855700;
-  --color-warn-soft: #fdf4df;
-  --color-neutral: #8f8d86;
-  --color-neutral-ink: #5c5b56;
-  --color-neutral-soft: #efeee9;
+  --color-brand: #4b5ced; /* 인디고 블루: 주 버튼·선택·차트 1번 */
+  --color-brand-ink: #3443c9;
+  --color-brand-soft: #eceefe;
 
-  /* 오버레이·눌림(장식 아닌 상태 표현에만) */
-  --color-scrim: rgb(28 27 25 / 0.3); /* 모달 뒤 */
-  --color-hover-wash: rgb(28 27 25 / 0.04); /* 차트 hover 커서 */
-  --color-dot: rgb(28 27 25 / 0.07); /* 배경 점 격자 */
-  --color-series1-wash: rgb(42 120 214 / 0.1);
+  --color-ok: #22b35e;
+  --color-ok-ink: #12753b;
+  --color-ok-soft: #e7f7ee;
+  --color-fail: #ef5a3c;
+  --color-fail-ink: #b8361c;
+  --color-fail-soft: #fdeeea;
+  --color-warn: #f0a419;
+  --color-warn-ink: #8f5a00;
+  --color-warn-soft: #fdf4e1;
+  --color-neutral: #a3a6b8;
+  --color-neutral-ink: #5a5e74;
+  --color-neutral-soft: #f0f1f6;
 
-  /* 카카오 브랜드(카카오 버튼·말풍선 미리보기 전용) */
+  --color-scrim: rgb(18 19 26 / 0.3);
+  --color-hover-wash: rgb(75 92 237 / 0.05);
+  --color-dot: rgb(18 19 26 / 0.05);
+  --color-series1-wash: rgb(75 92 237 / 0.12);
+  --color-spot: rgb(75 92 237 / 0.06);
+
+  /* 배경 빛번짐 */
+  --color-glow-a: rgb(138 150 255 / 0.55);
+  --color-glow-b: rgb(190 170 255 / 0.45);
+  --color-glow-c: rgb(150 205 255 / 0.4);
+
   --color-kakao: #fee500;
   --color-kakao-bubble: #fef9c3;
   --color-kakao-ink: #191919;
 
-  /* 글자 크기: 12(xs)·13(label)·14(sm)·16(base)·22(title)·28(metric) 고정 단계. 임의 px 대신 이 이름만 쓴다 */
   --text-label: 13px;
   --text-label--line-height: 1.4;
-  --text-title: 32px;
-  --text-title--line-height: 1.15;
+  --text-title: 36px;
+  --text-title--line-height: 1.12;
   --text-metric: 30px;
   --text-metric--line-height: 1;
+  --text-display: clamp(40px, 5.6vw, 72px);
+  --text-display--line-height: 1.05;
 
-  /* 그림자: 떠 있는 층(모달·툴팁)에만 */
-  --shadow-overlay: 0 8px 30px rgb(28 27 25 / 0.12);
-  --shadow-pop: 0 4px 16px rgb(28 27 25 / 0.1);
+  --shadow-card: 0 1px 2px rgb(30 34 80 / 0.04), 0 10px 30px -8px rgb(30 34 80 / 0.08);
+  --shadow-card-hover: 0 2px 4px rgb(30 34 80 / 0.05), 0 18px 40px -10px rgb(30 34 80 / 0.14);
+  --shadow-overlay: 0 24px 60px -12px rgb(30 34 80 / 0.25), 0 2px 8px rgb(30 34 80 / 0.06);
+  --shadow-pop: 0 12px 32px -6px rgb(30 34 80 / 0.18), 0 1px 3px rgb(30 34 80 / 0.06);
+  --shadow-hairline: 0 0 0 transparent;
 
-  /* sharp 반경 세트 4/6/8 */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
 
-  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, 'Pretendard Variable', Pretendard, monospace;
-  --shadow-hairline: 0 1px 0 rgb(28 27 25 / 0.03), 0 1px 2px rgb(28 27 25 / 0.04);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /*
- * 다크 테마(2.0): 운영 관제용 near-black. OS 설정(prefers-color-scheme)을 따른다.
- * 토큰 값만 바꾸므로 모든 화면·차트(var(--color-*) 참조)가 함께 바뀐다. 강조색은 같은 파랑 하나, 보라 없음.
+ * 테마: 기본은 OS 설정, 헤더 메뉴에서 라이트/다크 고정(<html data-theme>).
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #0d0d0c;
-    --color-surface: #151514;
-    --color-sunken: #1c1c1a;
-    --color-line: #292926;
-    --color-line-strong: #3b3b37;
-    --color-ink: #ecebe6;
-    --color-ink-soft: #bcbab3;
-    --color-ink-mute: #918f88;
-
-    --color-brand: #2a78d6;
-    --color-brand-ink: #8fbef5;
-    --color-brand-soft: rgb(42 120 214 / 0.18);
-
-    --color-ok: #3db83d;
-    --color-ok-ink: #84d884;
-    --color-ok-soft: rgb(61 184 61 / 0.14);
-    --color-fail: #e0524a;
-    --color-fail-ink: #f2928c;
-    --color-fail-soft: rgb(224 82 74 / 0.15);
-    --color-warn: #e3a51c;
-    --color-warn-ink: #f2c662;
-    --color-warn-soft: rgb(227 165 28 / 0.15);
-    --color-neutral: #75736d;
-    --color-neutral-ink: #b4b2ab;
-    --color-neutral-soft: #222220;
-
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-canvas: #0b0c12;
+    --color-surface: #14151d;
+    --color-sunken: #1b1c26;
+    --color-raised: #191a23;
+    --color-line: #262836;
+    --color-line-strong: #363949;
+    --color-ink: #eef0f8;
+    --color-ink-soft: #c0c3d6;
+    --color-ink-mute: #9094ab;
+    --color-ink-faint: #4d5068;
+    --color-headline: #a3aae0;
+    --color-inverse: #1d1f2b;
+    --color-inverse-ink: #f5f6fb;
+    --color-inverse-mute: #9a9db3;
+    --color-inverse-line: #343747;
+    --color-brand: #7280ff;
+    --color-brand-ink: #aeb7ff;
+    --color-brand-soft: rgb(114 128 255 / 0.16);
+    --color-ok: #3cc777;
+    --color-ok-ink: #86e2ab;
+    --color-ok-soft: rgb(60 199 119 / 0.14);
+    --color-fail: #ff6d52;
+    --color-fail-ink: #ffa392;
+    --color-fail-soft: rgb(255 109 82 / 0.15);
+    --color-warn: #f2b33a;
+    --color-warn-ink: #f6cd7a;
+    --color-warn-soft: rgb(242 179 58 / 0.15);
+    --color-neutral: #6e7288;
+    --color-neutral-ink: #b3b6c9;
+    --color-neutral-soft: #1f2130;
     --color-scrim: rgb(0 0 0 / 0.6);
-    --color-hover-wash: rgb(255 255 255 / 0.05);
+    --color-hover-wash: rgb(255 255 255 / 0.04);
     --color-dot: rgb(255 255 255 / 0.05);
-    --color-series1-wash: rgb(42 120 214 / 0.18);
-
-    --shadow-overlay: 0 8px 30px rgb(0 0 0 / 0.5);
-    --shadow-pop: 0 4px 16px rgb(0 0 0 / 0.45);
-    --shadow-hairline: 0 0 0 transparent;
+    --color-series1-wash: rgb(114 128 255 / 0.2);
+    --color-spot: rgb(114 128 255 / 0.08);
+    --color-glow-a: rgb(90 100 255 / 0.22);
+    --color-glow-b: rgb(140 100 255 / 0.16);
+    --color-glow-c: rgb(60 140 255 / 0.14);
+    --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 10px 30px -8px rgb(0 0 0 / 0.5);
+    --shadow-card-hover: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -10px rgb(0 0 0 / 0.6);
+    --shadow-overlay: 0 24px 60px -12px rgb(0 0 0 / 0.7);
+    --shadow-pop: 0 12px 32px -6px rgb(0 0 0 / 0.6);
   }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #0b0c12;
+  --color-surface: #14151d;
+  --color-sunken: #1b1c26;
+  --color-raised: #191a23;
+  --color-line: #262836;
+  --color-line-strong: #363949;
+  --color-ink: #eef0f8;
+  --color-ink-soft: #c0c3d6;
+  --color-ink-mute: #9094ab;
+  --color-ink-faint: #4d5068;
+  --color-headline: #a3aae0;
+  --color-inverse: #1d1f2b;
+  --color-inverse-ink: #f5f6fb;
+  --color-inverse-mute: #9a9db3;
+  --color-inverse-line: #343747;
+  --color-brand: #7280ff;
+  --color-brand-ink: #aeb7ff;
+  --color-brand-soft: rgb(114 128 255 / 0.16);
+  --color-ok: #3cc777;
+  --color-ok-ink: #86e2ab;
+  --color-ok-soft: rgb(60 199 119 / 0.14);
+  --color-fail: #ff6d52;
+  --color-fail-ink: #ffa392;
+  --color-fail-soft: rgb(255 109 82 / 0.15);
+  --color-warn: #f2b33a;
+  --color-warn-ink: #f6cd7a;
+  --color-warn-soft: rgb(242 179 58 / 0.15);
+  --color-neutral: #6e7288;
+  --color-neutral-ink: #b3b6c9;
+  --color-neutral-soft: #1f2130;
+  --color-scrim: rgb(0 0 0 / 0.6);
+  --color-hover-wash: rgb(255 255 255 / 0.04);
+  --color-dot: rgb(255 255 255 / 0.05);
+  --color-series1-wash: rgb(114 128 255 / 0.2);
+  --color-spot: rgb(114 128 255 / 0.08);
+  --color-glow-a: rgb(90 100 255 / 0.22);
+  --color-glow-b: rgb(140 100 255 / 0.16);
+  --color-glow-c: rgb(60 140 255 / 0.14);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 10px 30px -8px rgb(0 0 0 / 0.5);
+  --shadow-card-hover: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -10px rgb(0 0 0 / 0.6);
+  --shadow-overlay: 0 24px 60px -12px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 12px 32px -6px rgb(0 0 0 / 0.6);
 }
 
 html,
 body {
-  /* 아주 옅은 점 격자 — 개발 도구 캔버스 느낌. 내용 위에는 표면(흰 패널)이 올라가므로 읽기를 방해하지 않는다 */
   background-color: var(--color-canvas);
-  background-image: radial-gradient(var(--color-dot) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-attachment: fixed;
   color: var(--color-ink);
-  overflow-x: clip; /* hidden은 sticky 사이드바를 깨뜨리므로 clip */
+  overflow-x: clip;
+}
+
+/* 바탕 빛번짐: 화면 상단에 고정된 라벤더·블루 안개. 콘텐츠 뒤에서 움직이지 않는다 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(42% 48% at 70% 4%, var(--color-glow-a), transparent 72%),
+    radial-gradient(34% 40% at 44% -6%, var(--color-glow-b), transparent 72%),
+    radial-gradient(30% 34% at 98% 26%, var(--color-glow-c), transparent 72%),
+    radial-gradient(45% 34% at 6% 104%, var(--color-glow-c), transparent 76%);
+}
+
+/* 카드: 흰 표면 + 부드러운 그림자 + 큰 모서리 */
+.card {
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.card-hover {
+  transition: box-shadow 180ms var(--ease-out-quint), transform 180ms var(--ease-out-quint);
+}
+.card-hover:hover {
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+
+/* 궤도 그래픽(개요 히어로): 기울어진 타원 위를 점이 천천히 돈다 */
+@keyframes hq-orbit {
+  from {
+    offset-distance: 62%;
+  }
+  to {
+    offset-distance: 162%;
+  }
+}
+.orbit-dot {
+  offset-distance: 62%;
+  offset-rotate: 0deg;
+  animation: hq-orbit 48s linear infinite;
+}
+@keyframes hq-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.animate-float {
+  animation: hq-float 6s ease-in-out infinite;
 }
 
 ::selection {
@@ -134,8 +249,9 @@ body {
 body {
   font-family: var(--font-sans);
   font-feature-settings: 'ss06';
-  letter-spacing: -0.005em;
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -143,64 +259,27 @@ h2,
 h3 {
   letter-spacing: -0.025em;
 }
-
 h1 {
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* 큰 숫자: 고정폭(모노) + 좁은 자간 — 계기판처럼 자리가 흔들리지 않게 */
+/* 큰 숫자: 본문 글꼴 + 고정폭 숫자 + 좁은 자간 */
 .metric {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.05em;
-  font-weight: 500;
+  letter-spacing: -0.045em;
+  font-weight: 600;
 }
 
-/* 화면 위치 표시(경로) 같은 보조 라벨 */
+/* 보조 라벨(모노) */
 .eyebrow {
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
   color: var(--color-ink-mute);
-}
-
-/* 살아 있는 상태 점 */
-@keyframes hq-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgb(12 163 12 / 0.45);
-  }
-  70% {
-    box-shadow: 0 0 0 6px rgb(12 163 12 / 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgb(12 163 12 / 0);
-  }
-}
-.live-dot {
-  animation: hq-pulse 2.4s ease-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .live-dot {
-    animation: none;
-  }
-}
-
-/* 형광펜 강조(헤드라인 속 숫자) */
-.mark-fail {
-  background: linear-gradient(transparent 62%, var(--color-fail-soft) 62%);
-  color: var(--color-fail-ink);
-}
-.mark-warn {
-  background: linear-gradient(transparent 62%, var(--color-warn-soft) 62%);
-  color: var(--color-warn-ink);
-}
-.mark-ok {
-  background: linear-gradient(transparent 62%, var(--color-ok-soft) 62%);
-  color: var(--color-ok-ink);
 }
 
 code,
@@ -209,24 +288,241 @@ code,
   font-size: 0.92em;
 }
 
+kbd {
+  font-family: var(--font-mono);
+}
+
 :focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
-/* 차트 툴팁 등 recharts 기본 글꼴을 본문과 맞춘다 */
+/* 살아 있는 상태 점 */
+@keyframes hq-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-ok) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.live-dot {
+  animation: hq-pulse 2.4s ease-out infinite;
+}
+
+/* 형광펜 강조(헤드라인 속 숫자) */
+.mark-fail {
+  background: linear-gradient(transparent 64%, var(--color-fail-soft) 64%);
+  color: var(--color-fail-ink);
+}
+.mark-warn {
+  background: linear-gradient(transparent 64%, var(--color-warn-soft) 64%);
+  color: var(--color-warn-ink);
+}
+.mark-ok {
+  background: linear-gradient(transparent 64%, var(--color-ok-soft) 64%);
+  color: var(--color-ok-ink);
+}
+
+/*
+ * 스포트라이트: 포인터 위치를 따라 패널 경계가 아주 옅게 밝아진다(장식 그래픽 없이 '반응하는 표면' 느낌).
+ * --mx/--my는 useSpotlight()가 한 곳에서 갱신한다.
+ */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--color-spot), transparent 60%);
+}
+.spotlight:hover::before {
+  opacity: 1;
+}
+
+/* 화면 전환·등장 모션(짧고 절제) */
+@keyframes hq-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hq-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 -10% 0);
+  }
+}
+@keyframes hq-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes hq-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hq-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+@keyframes hq-check {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* 모자이크 조각: 흩어진 위치에서 날아와 제자리에 맞춰진다 */
+@keyframes hq-piece {
+  from {
+    opacity: 0;
+    transform: translate(var(--fx, 0), var(--fy, 0)) rotate(25deg) scale(0.4);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes hq-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.animate-enter {
+  animation: hq-enter 200ms var(--ease-out-quint) both;
+}
+.animate-rise {
+  animation: hq-rise 520ms var(--ease-out-quint) both;
+}
+.animate-slide-in {
+  animation: hq-slide-in 200ms var(--ease-out-quint) both;
+}
+.animate-pop {
+  animation: hq-pop 140ms var(--ease-out-quint) both;
+}
+.stagger > * {
+  animation: hq-enter 220ms var(--ease-out-quint) both;
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.stagger > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.stagger > *:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+/* 실행 중 표시: 진행률이 아니라 '처리 중'임만 알리는 흐르는 띠 */
+.scan-bar {
+  position: relative;
+  overflow: hidden;
+}
+.scan-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-brand) 55%, transparent), transparent);
+  animation: hq-scan 1.4s ease-in-out infinite;
+}
+.check-draw path {
+  stroke-dasharray: 16;
+  animation: hq-check 220ms var(--ease-out-quint) both;
+}
+.caret::after {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: currentColor;
+  animation: hq-caret 1s steps(1) infinite;
+}
+
+/* 라우트 전환(View Transitions API 지원 브라우저에서만) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+
+/* 스크롤바: 얇게 */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 차트 */
 .recharts-wrapper,
 .recharts-tooltip-wrapper {
   font-family: var(--font-sans);
 }
 .recharts-surface:focus,
-.recharts-wrapper:focus {
+.recharts-wrapper:focus,
+.recharts-sector:focus,
+.recharts-rectangle:focus {
   outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
   }
 }

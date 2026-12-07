@@ -1,4 +1,3 @@
-import { NavLink } from 'react-router';
 import {
   AGENT_RISK_LABEL,
   SKILL_STATE_LABEL,
@@ -11,7 +10,7 @@ import {
   type TaskStatus,
   type VerificationStatus,
 } from '@shared/agent';
-import { Badge, cx, type Tone } from '@/components/ui';
+import { Badge, type Tone } from '@/components/ui';
 
 const TASK_TONE: Record<TaskStatus, Tone> = {
   DRAFT: 'neutral',
@@ -79,32 +78,9 @@ export const SkillStateBadge = ({ state }: { state: SkillState }) => (
   <Badge tone={SKILL_TONE[state]}>{SKILL_STATE_LABEL[state]}</Badge>
 );
 
-/** Agent 화면 안의 보조 메뉴 */
+/** 3.1: 에이전트 보조 메뉴는 전역 헤더의 섹션 탭(SubNav)이 맡는다. 기존 호출부 호환용. */
 export function AgentTabs() {
-  const tabs = [
-    { to: '/agent', label: '명령·작업', end: true },
-    { to: '/agent/memory', label: '프로젝트 기억' },
-    { to: '/agent/skills', label: 'Skill·설정' },
-  ];
-  return (
-    <nav aria-label="AI Agent 메뉴" className="mb-5 flex gap-5 border-b border-line">
-      {tabs.map((t) => (
-        <NavLink
-          key={t.to}
-          to={t.to}
-          end={t.end}
-          className={({ isActive }) =>
-            cx(
-              '-mb-px border-b-2 pb-2.5 text-sm whitespace-nowrap transition-colors',
-              isActive ? 'border-ink font-medium text-ink' : 'border-transparent text-ink-mute hover:text-ink',
-            )
-          }
-        >
-          {t.label}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return null;
 }
 
 export function ProgressBar({ done, total }: { done: number; total: number }) {

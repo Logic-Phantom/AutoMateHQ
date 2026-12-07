@@ -1,29 +1,32 @@
+import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Loading } from '@/components/ui';
 import { useSession } from './session';
 import { LoginPage } from '@/pages/LoginPage';
 import { OverviewPage } from '@/pages/OverviewPage';
-import { ProjectsPage } from '@/pages/ProjectsPage';
-import { ProjectDetailPage } from '@/pages/ProjectDetailPage';
-import { RunsPage } from '@/pages/RunsPage';
-import { IncidentsPage } from '@/pages/IncidentsPage';
-import { MaintenancePage } from '@/pages/MaintenancePage';
-import { PublicationsPage } from '@/pages/PublicationsPage';
-import { UsagePage } from '@/pages/UsagePage';
-import { NotificationsPage } from '@/pages/NotificationsPage';
-import { SettingsPage } from '@/pages/SettingsPage';
-import { ReportPage } from '@/pages/ReportPage';
-import { NotFoundPage } from '@/pages/NotFoundPage';
-import { AnomaliesPage } from '@/pages/AnomaliesPage';
-import { AnomalyDetailPage } from '@/pages/AnomalyDetailPage';
-import { IncidentDetailPage } from '@/pages/IncidentDetailPage';
-import { RunbooksPage } from '@/pages/RunbooksPage';
-import { IntegrationsPage } from '@/pages/IntegrationsPage';
-import { AgentPage } from '@/pages/AgentPage';
-import { AgentTaskPage } from '@/pages/AgentTaskPage';
-import { AgentMemoryPage } from '@/pages/AgentMemoryPage';
-import { AgentSkillsPage } from '@/pages/AgentSkillsPage';
+
+// 개요·로그인 외 화면은 처음 방문할 때 불러온다(초기 번들 축소)
+const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
+const ProjectDetailPage = lazy(() => import('@/pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage })));
+const RunsPage = lazy(() => import('@/pages/RunsPage').then((m) => ({ default: m.RunsPage })));
+const IncidentsPage = lazy(() => import('@/pages/IncidentsPage').then((m) => ({ default: m.IncidentsPage })));
+const MaintenancePage = lazy(() => import('@/pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })));
+const PublicationsPage = lazy(() => import('@/pages/PublicationsPage').then((m) => ({ default: m.PublicationsPage })));
+const UsagePage = lazy(() => import('@/pages/UsagePage').then((m) => ({ default: m.UsagePage })));
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ReportPage = lazy(() => import('@/pages/ReportPage').then((m) => ({ default: m.ReportPage })));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+const AnomaliesPage = lazy(() => import('@/pages/AnomaliesPage').then((m) => ({ default: m.AnomaliesPage })));
+const AnomalyDetailPage = lazy(() => import('@/pages/AnomalyDetailPage').then((m) => ({ default: m.AnomalyDetailPage })));
+const IncidentDetailPage = lazy(() => import('@/pages/IncidentDetailPage').then((m) => ({ default: m.IncidentDetailPage })));
+const RunbooksPage = lazy(() => import('@/pages/RunbooksPage').then((m) => ({ default: m.RunbooksPage })));
+const IntegrationsPage = lazy(() => import('@/pages/IntegrationsPage').then((m) => ({ default: m.IntegrationsPage })));
+const AgentPage = lazy(() => import('@/pages/AgentPage').then((m) => ({ default: m.AgentPage })));
+const AgentTaskPage = lazy(() => import('@/pages/AgentTaskPage').then((m) => ({ default: m.AgentTaskPage })));
+const AgentMemoryPage = lazy(() => import('@/pages/AgentMemoryPage').then((m) => ({ default: m.AgentMemoryPage })));
+const AgentSkillsPage = lazy(() => import('@/pages/AgentSkillsPage').then((m) => ({ default: m.AgentSkillsPage })));
 
 export function App() {
   const { session } = useSession();

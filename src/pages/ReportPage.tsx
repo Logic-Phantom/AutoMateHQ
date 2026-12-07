@@ -74,7 +74,7 @@ export function ReportPage() {
               ['확인 필요', r.report.counts.ATTENTION, 'text-warn-ink'],
               ['확인 불가', r.report.counts.UNKNOWN, 'text-neutral-ink'],
             ].map(([l, v, c]) => (
-              <div key={String(l)} className="rounded-lg border border-line bg-surface px-4 py-3">
+              <div key={String(l)} className="card px-5 py-4">
                 <p className="text-xs text-ink-mute">{l}</p>
                 <p className={`text-2xl font-semibold ${c}`}>{v}</p>
               </div>
@@ -92,7 +92,7 @@ export function ReportPage() {
             {r.report.globalIssues.length > 0 && <p className="mt-2 text-xs text-warn-ink">전역 이슈: {r.report.globalIssues.join(' / ')}</p>}
           </Panel>
           {r.report.ops && (
-            <Panel title="AI Operations 요약">
+            <Panel title="AI 운영 요약">
               <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[10rem_1fr]">
                 <dt className="text-ink-mute">어제 주요 장애</dt>
                 <dd>{r.report.ops.yesterdayIncidents.count}건{r.report.ops.yesterdayIncidents.titles.length ? ` — ${r.report.ops.yesterdayIncidents.titles.join(' / ')}` : ''}</dd>

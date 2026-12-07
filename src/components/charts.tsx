@@ -150,7 +150,7 @@ export function ChartTooltip({
 }) {
   if (!active) return null;
   return (
-    <div className="rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-pop">
+    <div className="rounded-xl border border-line/70 bg-surface px-3 py-2 text-xs shadow-pop">
       {label !== undefined && <p className="mb-1 font-medium text-ink">{label}</p>}
       <ul className="space-y-0.5">
         {rows.map((r) => (

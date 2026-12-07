@@ -61,21 +61,21 @@ export function OpsKpiRow() {
   if (q.isLoading)
     return (
       <div className="mt-3">
-        <Loading rows={2} label="AI Operations 요약 불러오는 중…" />
+        <Loading rows={2} label="AI 운영 요약 불러오는 중…" />
       </div>
     );
   if (q.error)
     return (
       <div className="mt-3">
         <ErrorBox
-          message={`AI Operations 요약을 불러오지 못했습니다: ${errorMessage(q.error)}`}
+          message={`AI 운영 요약을 불러오지 못했습니다: ${errorMessage(q.error)}`}
           onRetry={() => void q.refetch()}
         />
       </div>
     );
   const k = q.data!.kpi;
   return (
-    <section aria-label="AI Operations 지표" className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line shadow-hairline sm:grid-cols-4 xl:grid-cols-8">
+    <section aria-label="AI 운영 지표" className="card mt-4 grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-4 xl:grid-cols-8">
       <Kpi
         label="평균 건강 점수"
         value={k.healthAverage === null ? '-' : String(k.healthAverage)}
@@ -126,7 +126,7 @@ export function OpsKpiRow() {
   );
 }
 
-/** 대시보드 하단: AI Operations Summary · Anomaly Monitor · Recovery Center · Project Health · Integration Health */
+/** 대시보드 하단: AI 분석 요약 · 이상 징후 모니터 · 복구 센터 · 프로젝트 건강 · 연동 상태 */
 export function OpsSections() {
   const q = useOpsSummary();
   if (q.isLoading || q.error || !q.data) return null;
@@ -141,9 +141,16 @@ export function OpsSections() {
   const insufficient = d.health.summary.distribution.INSUFFICIENT ?? 0;
 
   return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-2">
+    <section aria-label="AI 운영" className="mt-10">
+      <div className="mb-4 flex items-end justify-between border-t border-line pt-8">
+        <div>
+          <p className="eyebrow">AI 운영</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight">분석 · 이상 징후 · 복구 · 연동</h2>
+        </div>
+      </div>
+    <div className="grid gap-4 lg:grid-cols-2">
       <Panel
-        title="AI Operations Summary"
+        title="AI 분석 요약"
         actions={
           <Link to="/incidents" className="text-xs text-brand-ink hover:underline">
             장애 관리
@@ -173,7 +180,7 @@ export function OpsSections() {
       </Panel>
 
       <Panel
-        title="Anomaly Monitor"
+        title="이상 징후 모니터"
         actions={
           <Link to="/anomalies" className="text-xs text-brand-ink hover:underline">
             전체
@@ -294,7 +301,7 @@ export function OpsSections() {
       </Panel>
 
       <Panel
-        title="Recovery Center"
+        title="복구 센터"
         actions={
           <Link to="/runbooks" className="text-xs text-brand-ink hover:underline">
             Runbook
@@ -325,7 +332,7 @@ export function OpsSections() {
       </Panel>
 
       <Panel
-        title="Project Health"
+        title="프로젝트 건강"
         actions={<span className="text-xs text-ink-mute">최근 14일 · 참고 지표(상태 판정과 별개)</span>}
       >
         {d.health.projects.length === 0 ? (
@@ -371,7 +378,7 @@ export function OpsSections() {
       </Panel>
 
       <Panel
-        title="Integration Health"
+        title="연동 상태"
         className="lg:col-span-2"
         actions={
           <Link to="/integrations" className="text-xs text-brand-ink hover:underline">
@@ -401,5 +408,6 @@ export function OpsSections() {
         )}
       </Panel>
     </div>
+    </section>
   );
 }

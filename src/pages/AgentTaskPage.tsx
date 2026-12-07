@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { AGENT_RISK_LABEL, type StepDto, type TaskDetailDto } from '@shared/agent';
+import { ArrowLeft, Check, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AGENT_RISK_LABEL, TASK_STATUS_LABEL, type StepDto, type TaskDetailDto, type TaskDto, type TaskStatus } from '@shared/agent';
 import { errorMessage, get, post } from '@/lib/api';
-import { fmtDateTime, fmtRelative } from '@/lib/format';
-import { Badge, Button, ErrorBox, Loading, Modal, Notice, PageHeader, Panel, cx, inputCls } from '@/components/ui';
+import { fmtDateTime, fmtDuration, fmtRelative } from '@/lib/format';
+import { useNow } from '@/lib/hooks';
+import { Badge, Button, ErrorBox, KeyValues, Loading, Modal, Notice, PageHeader, Panel, cx, inputCls, toast } from '@/components/ui';
 import { CHART, Legend, SegmentedBar } from '@/components/charts';
 import { AgentRiskBadge, ProgressBar, StepStatusBadge, TaskStatusBadge, VerificationBadge } from '@/components/agent';
 
@@ -57,7 +58,7 @@ export function AgentTaskPage() {
     <>
       <Link to="/agent" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden />
-        AI Agent
+        AI 에이전트
       </Link>
       <PageHeader
         title={`작업 #${t.id}`}
@@ -84,6 +85,7 @@ export function AgentTaskPage() {
           </>
         }
       />
+      <PhaseRail task={t} />
       {(runM.error || cancelM.error) && (
         <div className="mb-3">
           <ErrorBox message={errorMessage(runM.error ?? cancelM.error)} />
@@ -192,7 +194,9 @@ export function AgentTaskPage() {
         </Panel>
       )}
 
-      {approving && <DecisionModal taskId={t.id} {...approving} onClose={() => setApproving(null)} onDone={setTask} />}
+      <PastTasks task={t} />
+
+      {approving && <DecisionModal task={t} {...approving} onClose={() => setApproving(null)} onDone={setTask} />}
     </>
   );
 }
@@ -234,6 +238,15 @@ function StepRow({ step: s, onDecide }: { step: StepDto; onDecide: (kind: 'appro
           </>
         )}
       </p>
+      {(s.status === 'RUNNING' || (s.status === 'SUCCEEDED' && ['REQUEST_ACCEPTED', 'STARTED'].includes(s.verification))) && (
+        <div className="scan-bar mt-2 h-1 max-w-xs rounded-full bg-sunken" role="status" aria-label={s.status === 'RUNNING' ? '실행 중' : '결과 확인 중'} />
+      )}
+      {s.startedAt && (
+        <p className="tabular mt-1 text-xs text-ink-mute">
+          시작 {fmtDateTime(s.startedAt)}
+          {s.completedAt && ` · 소요 ${fmtDuration(Math.max(0, Math.round((new Date(s.completedAt).getTime() - new Date(s.startedAt).getTime()) / 1000)))}`}
+        </p>
+      )}
       {s.verificationNote && <p className="mt-1 text-xs text-ink-soft">{s.verificationNote}</p>}
       {s.errorMessage && (
         <p className="mt-1 text-xs text-fail-ink">
@@ -261,13 +274,13 @@ function StepRow({ step: s, onDecide }: { step: StepDto; onDecide: (kind: 'appro
 }
 
 function DecisionModal({
-  taskId,
+  task,
   step,
   kind,
   onClose,
   onDone,
 }: {
-  taskId: number;
+  task: TaskDetailDto;
   step: StepDto;
   kind: 'approve' | 'reject';
   onClose: () => void;
@@ -277,13 +290,14 @@ function DecisionModal({
   const m = useMutation({
     mutationFn: () =>
       post<TaskDetailDto>(
-        `/api/agent/tasks/${taskId}/${kind}`,
+        `/api/agent/tasks/${task.id}/${kind}`,
         kind === 'approve'
           ? { stepId: step.id, paramsHash: step.paramsHash, note: note || undefined }
           : { stepId: step.id, note: note || undefined },
       ),
     onSuccess: (t) => {
       onDone(t);
+      toast(kind === 'approve' ? `단계 ${step.order} 승인됨 · 실행 직전에 다시 검증합니다` : `단계 ${step.order} 거절됨 · 실행하지 않습니다`, kind === 'approve' ? 'ok' : 'neutral');
       onClose();
     },
   });
@@ -291,6 +305,8 @@ function DecisionModal({
     <Modal
       open
       title={kind === 'approve' ? '이 단계를 승인할까요?' : '이 단계를 거절할까요?'}
+      eyebrow={`작업 #${task.id} · 단계 ${step.order} · ${step.risk}`}
+      tone={kind === 'approve' ? (step.risk >= 'A3' ? 'fail' : 'warn') : 'neutral'}
       onClose={onClose}
       footer={
         <>
@@ -301,11 +317,20 @@ function DecisionModal({
         </>
       }
     >
-      <p className="font-medium">{step.title}</p>
-      <p className="mt-1 text-xs text-ink-mute">
-        {AGENT_RISK_LABEL[step.risk]} · <code>{step.skillId}</code>
-        {step.projectName && <> · {step.projectName}</>}
+      <p className="flex items-start gap-2 font-medium">
+        <ShieldAlert className={cx('mt-0.5 size-4 shrink-0', step.risk >= 'A3' ? 'text-fail' : 'text-warn')} aria-hidden />
+        {step.title}
       </p>
+      <KeyValues
+        className="mt-3 text-xs"
+        items={[
+          { k: '승인할 작업', v: task.command },
+          { k: '위험 등급', v: AGENT_RISK_LABEL[step.risk] },
+          { k: '변경 대상', v: <>{step.projectName ?? '전역'} · <code>{step.skillId}</code></> },
+          { k: '예상 영향', v: task.plan.steps.find((p) => p.order === step.order)?.description || '등록된 스킬 설명 기준으로만 실행합니다.' },
+          { k: '승인 만료', v: task.approvalExpiresAt ? `${fmtDateTime(task.approvalExpiresAt)} (${fmtRelative(task.approvalExpiresAt)})` : '승인 시점부터 24시간' },
+        ]}
+      />
       <h3 className="mt-3 text-xs font-semibold text-ink-soft">실행 파라미터</h3>
       <pre className="mt-1 max-h-40 overflow-auto rounded-sm bg-sunken p-2 text-[11px] whitespace-pre-wrap break-all">
         {JSON.stringify(step.input, null, 2)}
@@ -382,5 +407,79 @@ function StepDistribution({ steps }: { steps: StepDto[] }) {
         />
       </div>
     </div>
+  );
+}
+
+/** 작업 단계 레일: 서버 상태를 그대로 단계로 옮긴다(꾸민 진행 없음) */
+const PHASES = ['계획', '승인 대기', '실행', '결과 검증', '완료'] as const;
+function phaseIndex(s: TaskStatus): number {
+  if (s === 'DRAFT' || s === 'PLANNED') return 0;
+  if (s === 'WAITING_APPROVAL') return 1;
+  if (s === 'QUEUED' || s === 'RUNNING') return 2;
+  if (s === 'VERIFYING') return 3;
+  return 4;
+}
+function PhaseRail({ task: t }: { task: TaskDetailDto }) {
+  const now = useNow(1000);
+  const idx = phaseIndex(t.status);
+  const terminal = idx === 4;
+  const bad = t.status === 'FAILED' || t.status === 'CANCELLED' || t.status === 'EXPIRED';
+  const start = t.startedAt ?? t.createdAt;
+  const end = t.completedAt ? new Date(t.completedAt).getTime() : now;
+  const elapsed = Math.max(0, Math.round((end - new Date(start).getTime()) / 1000));
+  return (
+    <section aria-label="작업 진행 단계" className="card mb-6 px-6 py-5">
+      <ol className="grid grid-cols-5 gap-2">
+        {PHASES.map((p, i) => {
+          const done = i < idx || (terminal && i === 4 && !bad);
+          const current = i === idx && !terminal;
+          const label = i === 4 && terminal ? TASK_STATUS_LABEL[t.status] : p;
+          return (
+            <li key={p} aria-current={current ? 'step' : undefined} className="min-w-0">
+              <div className={cx('h-1 rounded-full', done ? (i === 4 && t.status === 'PARTIAL' ? 'bg-warn' : 'bg-ok') : current ? 'scan-bar bg-brand/30' : i === 4 && bad ? 'bg-fail' : 'bg-sunken')} />
+              <p className={cx('mt-2 flex items-center gap-1 truncate text-xs', current ? 'font-semibold text-ink' : done ? 'text-ink-soft' : 'text-ink-mute')}>
+                {done && <Check className="check-draw size-3 text-ok" aria-hidden />}
+                {label}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="tabular mt-3 text-xs text-ink-mute">
+        {terminal ? '총 소요' : '경과'} {fmtDuration(elapsed)} · 완료 {t.progress.done}/{t.progress.total}단계
+        {t.progress.waitingApproval > 0 && ` · 승인 대기 ${t.progress.waitingApproval}`}
+        {t.progress.failed > 0 && ` · 실패 ${t.progress.failed}`}
+      </p>
+    </section>
+  );
+}
+
+/** 같은 의도의 과거 작업과 비교(이미 받은 작업 목록 캐시를 사용) */
+function PastTasks({ task }: { task: TaskDetailDto }) {
+  const q = useQuery({ queryKey: ['agent', 'tasks'], queryFn: () => get<TaskDto[]>('/api/agent/tasks?limit=100') });
+  const past = (q.data ?? []).filter((x) => x.intent === task.intent && x.id !== task.id).slice(0, 5);
+  if (!past.length) return null;
+  return (
+    <Panel title="과거 작업 비교" description={`같은 의도(${task.intentLabel})로 실행한 최근 작업`} className="mt-4">
+      <ul className="divide-y divide-line">
+        {past.map((p) => (
+          <li key={p.id}>
+            <Link to={`/agent/tasks/${p.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-ink">
+              <span className="min-w-0">
+                <span className="block truncate text-sm">
+                  <span className="eyebrow mr-2">#{p.id}</span>
+                  {p.command}
+                </span>
+                <span className="tabular text-xs text-ink-mute">
+                  {fmtRelative(p.createdAt)} · {p.progress.done}/{p.progress.total}단계
+                  {p.progress.failed > 0 && ` · 실패 ${p.progress.failed}`}
+                </span>
+              </span>
+              <TaskStatusBadge status={p.status} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
