@@ -208,7 +208,7 @@ export function ProjectDetailPage() {
         )}
       </Modal>
 
-      <Modal open={secret !== null} title="Heartbeat secret 발급됨" onClose={() => setSecret(null)} footer={<Button variant="primary" onClick={() => setSecret(null)}>저장했습니다</Button>}>
+      <Modal open={secret !== null} title="Heartbeat 비밀 키 발급됨" onClose={() => setSecret(null)} footer={<Button variant="primary" onClick={() => setSecret(null)}>저장했습니다</Button>}>
         <Notice tone="warn">이 값은 지금 한 번만 표시됩니다. 자동화 프로그램의 비밀 저장소(예: GitHub Actions secret <code>HQ_HEARTBEAT_SECRET</code>)에 바로 등록하세요.</Notice>
         <div className="mt-3 flex items-center gap-2">
           <code className="flex-1 break-all rounded bg-neutral-soft px-2 py-1.5 text-xs">{secret}</code>

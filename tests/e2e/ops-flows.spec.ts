@@ -1,28 +1,22 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { goTo, login } from './nav';
 
-// AI Operations 핵심 흐름(샘플 모드: 별도 로컬 D1, 외부 API 호출 없음 = Mock 환경)
-async function login(page: Page) {
-  await page.goto('/');
-  await page.getByLabel('비밀번호').fill('demo');
-  await page.getByRole('button', { name: '로그인' }).click();
-  await expect(page.getByRole('heading', { name: '운영 현황' })).toBeVisible();
-}
-
-test.describe('AI Operations 흐름(샘플 모드)', () => {
+// AI 운영 핵심 흐름(샘플 모드: 별도 로컬 D1, 외부 API 호출 없음 = Mock 환경)
+test.describe('AI 운영 흐름(샘플 모드)', () => {
   test.beforeEach(async ({ page }) => login(page));
 
   test('대시보드에 AI Operations 지표와 영역이 보인다', async ({ page }) => {
-    await expect(page.getByRole('region', { name: 'AI Operations 지표' })).toBeVisible();
-    await expect(page.getByText('평균 건강 점수')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Anomaly Monitor' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Recovery Center' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Project Health' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Integration Health' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '핵심 지표' })).toBeVisible();
+    await expect(page.getByText('전체 건강 점수')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '이상 징후 모니터' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '복구 센터' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '프로젝트 건강' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '연동 상태', exact: true })).toBeVisible();
   });
 
   test('이상 징후 → 장애 상세 → AI 분석 → Runbook 승인 모달 → 실행 결과', async ({ page }) => {
-    await page.getByRole('link', { name: '이상 징후' }).first().click();
-    await expect(page.getByRole('heading', { name: '이상 징후' })).toBeVisible();
+    await goTo(page, '운영', '이상 징후');
+    await expect(page.getByRole('heading', { name: '이상 징후', exact: true })).toBeVisible();
     const spike = page.getByRole('link', { name: /실행 시간이 평소의/ }).first();
     await expect(spike).toBeVisible({ timeout: 20_000 }); // 샘플 모드는 첫 조회 때 점검을 돌린다
     await spike.click();
@@ -49,7 +43,7 @@ test.describe('AI Operations 흐름(샘플 모드)', () => {
   });
 
   test('외부 실행 Runbook은 승인 모달을 거치고, 샘플 모드에서는 실제 호출 없이 거부된다', async ({ page }) => {
-    await page.getByRole('link', { name: '장애 관리' }).first().click();
+    await goTo(page, '운영', '장애 관리');
     const runFailed = page.getByRole('link', { name: /최근 실행 실패/ }).first();
     await expect(runFailed).toBeVisible();
     await runFailed.click();
@@ -67,14 +61,14 @@ test.describe('AI Operations 흐름(샘플 모드)', () => {
     await expect(page.getByText('건강 점수(참고 지표)')).toBeVisible();
     await expect(page.getByText('실행 성공률')).toBeVisible();
 
-    await page.getByRole('link', { name: '연동 관리' }).first().click();
+    await goTo(page, '연동', '연동 관리');
     await expect(page.getByRole('heading', { name: '연동 관리' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /GitHub/ }).first()).toBeVisible();
     await expect(page.getByText('Claude Routine').first()).toBeVisible();
   });
 
   test('복구 Runbook 목록', async ({ page }) => {
-    await page.getByRole('link', { name: '복구 Runbook' }).first().click();
+    await goTo(page, '운영', '복구 Runbook');
     await expect(page.getByRole('heading', { name: '복구 Runbook' })).toBeVisible();
     await expect(page.getByText('실패 Job 재실행').first()).toBeVisible();
     await expect(page.getByText('권장 조치만').first()).toBeVisible();
@@ -87,7 +81,7 @@ test.describe('모바일 375px', () => {
     await login(page);
     await page.getByRole('button', { name: '메뉴 열기' }).click();
     await page.getByRole('link', { name: '이상 징후' }).first().click();
-    await expect(page.getByRole('heading', { name: '이상 징후' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '이상 징후', exact: true })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
   });

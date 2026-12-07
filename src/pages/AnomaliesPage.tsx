@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Radar } from 'lucide-react';
+import { PanelRightOpen, Radar } from 'lucide-react';
 import { ANOMALY_STATUS_LABEL, ANOMALY_TYPE_LABEL } from '@shared/ops';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
@@ -10,7 +10,10 @@ import type { AnomalyDto } from '@/types/ops';
 import {
   Badge,
   Button,
+  Drawer,
   EmptyState,
+  KeyValues,
+  MetricStrip,
   ErrorBox,
   inputCls,
   Loading,
@@ -21,6 +24,7 @@ import {
   Td,
 } from '@/components/ui';
 import { FilterTabs, fmtValue, SeverityBadge } from '@/components/ops';
+import { BarList, CHART } from '@/components/charts';
 
 type StatusFilter = 'open,acknowledged' | 'ignored' | 'resolved' | 'all';
 
@@ -48,6 +52,16 @@ export function AnomaliesPage() {
   const [severity, setSeverity] = useState('');
   const [projectId, setProjectId] = useState('');
   const [days, setDays] = useState('14');
+  const [search, setSearch] = useState('');
+  const [peek, setPeek] = useState<AnomalyDto | null>(null);
+  const act = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: 'acknowledge' | 'ignore' | 'resolve' }) => post(`/api/anomalies/${id}/${action}`, {}),
+    onSuccess: () => {
+      setPeek(null);
+      void qc.invalidateQueries({ queryKey: ['anomalies'] });
+      void qc.invalidateQueries({ queryKey: ['ops-summary'] });
+    },
+  });
   const qs = new URLSearchParams({ status });
   if (severity) qs.set('severity', severity);
   if (projectId) qs.set('projectId', projectId);
@@ -69,6 +83,7 @@ export function AnomaliesPage() {
       void qc.invalidateQueries({ queryKey: ['ops-summary'] });
     },
   });
+  const rows = (list.data ?? []).filter((a) => !search.trim() || `${a.title} ${a.projectName ?? ''} ${ANOMALY_TYPE_LABEL[a.type] ?? a.type}`.toLowerCase().includes(search.trim().toLowerCase()));
   const insufficient = scan.data?.baselines.filter((b) => !b.baseline.sufficient || b.baseline.dataStale) ?? [];
 
   return (
@@ -91,8 +106,10 @@ export function AnomaliesPage() {
         </div>
       )}
       {scan.error && <ErrorBox message={errorMessage(scan.error)} />}
+      {!!list.data?.length && <AnomalySummary items={list.data} />}
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
+          <input aria-label="이상 징후 검색" placeholder="제목·프로젝트·유형 검색" value={search} onChange={(e) => setSearch(e.target.value)} className={`${inputCls} !w-52`} />
           <FilterTabs
             label="상태 필터"
             value={status}
@@ -108,7 +125,7 @@ export function AnomaliesPage() {
             aria-label="심각도"
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
-            className={`${inputCls} w-auto`}
+            className={`${inputCls} !w-auto`}
           >
             <option value="">모든 심각도</option>
             <option value="CRITICAL">심각</option>
@@ -119,7 +136,7 @@ export function AnomaliesPage() {
             aria-label="프로젝트"
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className={`${inputCls} w-auto`}
+            className={`${inputCls} !w-auto`}
           >
             <option value="">모든 프로젝트</option>
             {(projects.data ?? []).map((p) => (
@@ -132,7 +149,7 @@ export function AnomaliesPage() {
             aria-label="발생 기간"
             value={days}
             onChange={(e) => setDays(e.target.value)}
-            className={`${inputCls} w-auto`}
+            className={`${inputCls} !w-auto`}
           >
             <option value="1">최근 24시간</option>
             <option value="7">최근 7일</option>
@@ -151,8 +168,8 @@ export function AnomaliesPage() {
             때까지 판정하지 않습니다.
           </EmptyState>
         ) : (
-          <Table head={['심각도', '이상 징후', '프로젝트', '기준값 → 현재값', '최초/최근', '횟수', '상태']}>
-            {list.data.map((a) => (
+          <Table head={['심각도', '이상 징후', '프로젝트', '기준값 → 현재값', '최초/최근', '횟수', '상태', '']}>
+            {rows.map((a) => (
               <tr key={a.id}>
                 <Td>
                   <SeverityBadge severity={a.severity} />
@@ -199,11 +216,65 @@ export function AnomaliesPage() {
                     {ANOMALY_STATUS_LABEL[a.status]}
                   </Badge>
                 </Td>
+                <Td>
+                  <Button variant="ghost" aria-label={`${a.title} 미리보기`} onClick={() => setPeek(a)}>
+                    <PanelRightOpen className="size-3.5" aria-hidden />
+                  </Button>
+                </Td>
               </tr>
             ))}
           </Table>
         )}
       </Panel>
+      <Drawer
+        open={!!peek}
+        onClose={() => setPeek(null)}
+        eyebrow={peek ? `${peek.projectName ?? ''} · ${ANOMALY_TYPE_LABEL[peek.type] ?? peek.type}` : ''}
+        title={peek?.title ?? ''}
+        footer={
+          peek && (
+            <>
+              {peek.status === 'open' && <Button loading={act.isPending} onClick={() => act.mutate({ id: peek.id, action: 'acknowledge' })}>확인</Button>}
+              {peek.status !== 'ignored' && peek.status !== 'resolved' && <Button variant="ghost" loading={act.isPending} onClick={() => act.mutate({ id: peek.id, action: 'ignore' })}>무시</Button>}
+              {peek.status !== 'resolved' && <Button loading={act.isPending} onClick={() => act.mutate({ id: peek.id, action: 'resolve' })}>해결</Button>}
+              <Link to={`/anomalies/${peek.id}`} className="inline-flex h-8 items-center rounded-md bg-ink px-3 text-label font-medium text-canvas">상세 보기</Link>
+            </>
+          )
+        }
+      >
+        {peek && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-md bg-sunken/60 py-3">
+                <p className="metric text-2xl leading-none text-ink-soft">{fmtValue(peek.baselineValue, peek.unit)}</p>
+                <p className="mt-1 text-xs text-ink-mute">기준값</p>
+              </div>
+              <div className="rounded-md bg-sunken/60 py-3">
+                <p className={`metric text-2xl leading-none ${peek.severity === 'CRITICAL' ? 'text-fail-ink' : peek.severity === 'WARNING' ? 'text-warn-ink' : 'text-ink'}`}>{fmtValue(peek.currentValue, peek.unit)}</p>
+                <p className="mt-1 text-xs text-ink-mute">현재값</p>
+              </div>
+            </div>
+            <KeyValues
+              items={[
+                { k: '심각도', v: <SeverityBadge severity={peek.severity} /> },
+                { k: '상태', v: ANOMALY_STATUS_LABEL[peek.status] },
+                { k: '발생 횟수', v: `${peek.occurrenceCount}회` },
+                { k: '최초 감지', v: fmtDateTime(peek.firstDetectedAt) },
+                { k: '최근 감지', v: `${fmtDateTime(peek.lastDetectedAt)} (${fmtRelative(peek.lastDetectedAt)})` },
+                ...(peek.incidentId ? [{ k: '관련 장애', v: <Link className="text-brand-ink hover:underline" to={`/incidents/${peek.incidentId}`}>장애 #{peek.incidentId}</Link> }] : []),
+                ...(peek.statusNote ? [{ k: '메모', v: peek.statusNote }] : []),
+              ]}
+            />
+            {peek.recommendedAction && (
+              <section>
+                <h3 className="eyebrow mb-1.5">권장 조치</h3>
+                <p className="leading-relaxed text-ink-soft">{peek.recommendedAction}</p>
+              </section>
+            )}
+            {act.error && <ErrorBox message={errorMessage(act.error)} />}
+          </div>
+        )}
+      </Drawer>
       {insufficient.length > 0 && (
         <Panel title="기준 데이터 부족·판정 제외" className="mt-3">
           <ul className="divide-y divide-line text-sm">
@@ -221,5 +292,29 @@ export function AnomaliesPage() {
         </Panel>
       )}
     </>
+  );
+}
+
+/** 목록 요약: 심각도·유형별 발생 빈도(받은 목록으로 계산, 추가 호출 없음) */
+function AnomalySummary({ items }: { items: AnomalyDto[] }) {
+  const byType = new Map<string, number>();
+  for (const a of items) byType.set(ANOMALY_TYPE_LABEL[a.type] ?? a.type, (byType.get(ANOMALY_TYPE_LABEL[a.type] ?? a.type) ?? 0) + a.occurrenceCount);
+  const crit = items.filter((a) => a.severity === 'CRITICAL').length;
+  const warn = items.filter((a) => a.severity === 'WARNING').length;
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <MetricStrip
+        cols={3}
+        className="content-start"
+        items={[
+          { label: '이상 징후', value: items.length, sub: '현재 필터 기준' },
+          { label: '심각', value: crit, tone: crit ? 'fail' : undefined, sub: '장애로 자동 등록' },
+          { label: '주의', value: warn, tone: warn ? 'warn' : undefined },
+        ]}
+      />
+      <Panel title="유형별 발생 빈도" description="같은 이상 징후의 반복 발생 포함">
+        <BarList unit="회" color={CHART.series1} items={[...byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value }))} />
+      </Panel>
+    </div>
   );
 }

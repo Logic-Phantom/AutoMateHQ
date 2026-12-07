@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { VALUE_SOURCE_LABEL, type ValueSource } from '@shared/constants';
-import { CHART, ChartTooltip } from '@/components/charts';
+import { CHART, ChartTooltip, Legend, SegmentedBar } from '@/components/charts';
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDuration, fmtNumber } from '@/lib/format';
-import { Badge, Button, EmptyState, ErrorBox, Field, inputCls, Loading, Modal, PageHeader, Panel, Table, Td, type Tone } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorBox, Field, inputCls, Loading, Modal, PageHeader, Panel, Segmented, Table, Td, type Tone } from '@/components/ui';
 
 interface Summary {
   period: { from: string; to: string };
@@ -61,9 +61,25 @@ export function UsagePage() {
         description="제공자가 준 실제 값, 계산식이 있는 추정치, 수동 입력, 확인 불가를 구분합니다."
         actions={<Button variant="primary" onClick={() => setOpen(true)}>수동 기록 추가</Button>}
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <label className="flex items-center gap-1 text-xs text-ink-soft">시작 <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} w-auto`} /></label>
-        <label className="flex items-center gap-1 text-xs text-ink-soft">종료 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} w-auto`} /></label>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Segmented
+          label="기간 빠른 선택"
+          size="sm"
+          value={to === daysAgo(0) && [7, 30, 90].some((n) => from === daysAgo(n)) ? String([7, 30, 90].find((n) => from === daysAgo(n))) : 'custom'}
+          onChange={(v) => {
+            if (v === 'custom') return;
+            setFrom(daysAgo(Number(v)));
+            setTo(daysAgo(0));
+          }}
+          options={[
+            { value: '7', label: '7일' },
+            { value: '30', label: '30일' },
+            { value: '90', label: '90일' },
+            { value: 'custom', label: '직접 지정' },
+          ]}
+        />
+        <label className="flex items-center gap-1 text-xs text-ink-soft">시작 <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputCls} !w-auto`} /></label>
+        <label className="flex items-center gap-1 text-xs text-ink-soft">종료 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} !w-auto`} /></label>
       </div>
       {summary.isLoading ? (
         <Loading />
@@ -71,6 +87,7 @@ export function UsagePage() {
         <ErrorBox message={errorMessage(summary.error)} />
       ) : (
         <div className="space-y-4">
+          <SourceOverview data={summary.data!} />
           <Panel title="GitHub Actions 실행 시간(벽시계 기준, 과금 분 아님)">
             {!summary.data!.githubActions.length ? (
               <EmptyState title="기간 내 GitHub Actions 실행이 없습니다.">기간을 넓히거나, 실행 이력 화면에서 동기화가 되고 있는지 확인하세요.</EmptyState>
@@ -183,5 +200,31 @@ export function UsagePage() {
         </form>
       </Modal>
     </>
+  );
+}
+
+/** 값 출처 구성: 실제·추정·수동·확인 불가를 한 숫자로 합치지 않고 따로 센다 */
+function SourceOverview({ data }: { data: Summary }) {
+  const all: ValueSource[] = [
+    ...data.githubActions.map((r) => r.valueSource),
+    ...data.heartbeat.map((r) => r.valueSource),
+    ...data.records.map((r) => r.valueSource),
+    ...data.unavailable.map(() => 'UNAVAILABLE' as const),
+  ];
+  const color: Record<ValueSource, string> = { ACTUAL: CHART.good, ESTIMATED: CHART.warning, MANUAL: CHART.series1, UNAVAILABLE: CHART.neutral };
+  const desc: Record<ValueSource, string> = {
+    ACTUAL: '제공자가 준 값',
+    ESTIMATED: '계산식으로 추정',
+    MANUAL: '청구서 등 직접 입력',
+    UNAVAILABLE: 'API로 확인할 수 없음',
+  };
+  const parts = (['ACTUAL', 'ESTIMATED', 'MANUAL', 'UNAVAILABLE'] as const).map((k) => ({ key: k, label: VALUE_SOURCE_LABEL[k], value: all.filter((x) => x === k).length, color: color[k] }));
+  return (
+    <Panel title="값 출처 구성" description="이 화면의 모든 숫자는 출처 배지를 함께 표시합니다.">
+      <SegmentedBar label="비용·사용량 값 출처 분포" height={8} parts={parts} />
+      <div className="mt-3">
+        <Legend items={parts.map((p) => ({ label: `${p.label} · ${desc[p.key]}`, color: p.color, value: p.value }))} />
+      </div>
+    </Panel>
   );
 }

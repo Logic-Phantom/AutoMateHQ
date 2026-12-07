@@ -65,7 +65,7 @@ export function ProjectsPage() {
       <Panel>
         <div className="mb-3 flex flex-wrap gap-2">
           <input aria-label="검색" placeholder="이름·키·저장소 검색" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} max-w-xs`} />
-          <select aria-label="상태 필터" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} w-auto`}>
+          <select aria-label="상태 필터" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} !w-auto`}>
             <option value="">모든 상태</option>
             <option value="NORMAL">정상</option>
             <option value="FAILED">실패</option>
@@ -73,7 +73,7 @@ export function ProjectsPage() {
             <option value="UNKNOWN">확인 불가</option>
             <option value="INACTIVE">비활성</option>
           </select>
-          <select aria-label="분류 필터" value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} w-auto`}>
+          <select aria-label="분류 필터" value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} !w-auto`}>
             <option value="">모든 분류</option>
             {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>

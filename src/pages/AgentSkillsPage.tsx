@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AGENT_RISK_LABEL,
@@ -8,7 +9,7 @@ import {
   type SkillDto,
 } from '@shared/agent';
 import { errorMessage, get, patch } from '@/lib/api';
-import { Badge, ErrorBox, Loading, MetricStrip, Notice, PageHeader, Panel } from '@/components/ui';
+import { EmptyState, ErrorBox, KeyValues, Loading, MetricStrip, Notice, PageHeader, Panel, Segmented, cx, inputCls } from '@/components/ui';
 import { BarList, CHART, Legend, SegmentedBar } from '@/components/charts';
 import { AgentRiskBadge, AgentTabs, SkillStateBadge } from '@/components/agent';
 
@@ -42,14 +43,14 @@ export function AgentSkillsPage() {
   return (
     <>
       <PageHeader
-        title="AI Agent"
-        description="Agent는 코드에 등록된 Skill만 실행합니다. 명령 문장이나 AI가 만든 문자열을 SQL·Shell·코드로 실행하지 않습니다."
+        title="스킬·설정"
+        description="에이전트는 코드에 등록된 스킬만 실행합니다. 명령 문장이나 AI가 만든 문자열을 SQL·Shell·코드로 실행하지 않습니다."
       />
       <AgentTabs />
       <MetricStrip
         className="mb-4"
         items={[
-          { label: '등록된 Skill', value: skills.length, sub: '코드에 등록된 것만 실행' },
+          { label: '등록된 스킬', value: skills.length, sub: '코드에 등록된 것만 실행' },
           { label: '바로 실행', value: skills.filter((s) => s.state === 'enabled').length, sub: '읽기·내부 분석' },
           {
             label: '승인 필요',
@@ -65,7 +66,7 @@ export function AgentSkillsPage() {
         ]}
       />
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <Panel title="위험 등급별 Skill">
+        <Panel title="위험 등급별 스킬">
           <BarList
             items={AGENT_RISK_LEVELS.map((r) => ({
               label: AGENT_RISK_LABEL[r],
@@ -77,7 +78,7 @@ export function AgentSkillsPage() {
         </Panel>
         <Panel title="실행 상태">
           <SegmentedBar
-            label="Skill 실행 상태 분포"
+            label="스킬 실행 상태 분포"
             height={8}
             parts={SKILL_STATES.map((st) => ({
               key: st,
@@ -96,12 +97,12 @@ export function AgentSkillsPage() {
             />
           </div>
           <p className="mt-3 text-xs text-ink-mute">
-            미연결 Skill(콘텐츠 제작·게시, 메일, 일정, 예약, 브라우저)은 무료 운영 원칙상 연결하지 않았습니다.
+            미연결 스킬(콘텐츠 제작·게시, 메일, 일정, 예약, 브라우저)은 무료 운영 원칙상 연결하지 않았습니다.
           </p>
         </Panel>
       </div>
       <Panel
-        title="Agent 설정"
+        title="에이전트 설정"
         actions={
           <label className="flex items-center gap-2 text-xs text-ink-soft">
             <input
@@ -110,7 +111,7 @@ export function AgentSkillsPage() {
               disabled={save.isPending}
               onChange={(e) => save.mutate({ enabled: e.target.checked })}
             />
-            Agent 실행 켜기
+            에이전트 실행 켜기
           </label>
         }
       >
@@ -128,34 +129,104 @@ export function AgentSkillsPage() {
         )}
       </Panel>
 
-      {groups.map((g) => (
-        <Panel key={g} title={GROUP_LABEL[g] ?? g} className="mt-4">
-          <ul className="divide-y divide-line">
-            {skills
-              .filter((s) => s.group === g)
-              .map((s) => (
-                <li key={s.id} className="py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="min-w-0 flex-1 basis-48 text-sm font-medium">{s.name}</span>
-                    <AgentRiskBadge risk={s.risk} short />
-                    <SkillStateBadge state={s.state} />
-                    {s.readOnly && <Badge tone="ok">읽기 전용</Badge>}
-                    {s.external && <Badge tone="warn">외부 호출</Badge>}
-                  </div>
-                  <p className="mt-0.5 text-xs text-ink-soft">{s.description}</p>
-                  <p className="mt-0.5 text-xs text-ink-mute">
-                    <code>{s.id}</code> · {AGENT_RISK_LABEL[s.risk]} · 제한 시간 {Math.round(s.timeoutMs / 1000)}초 ·
-                    최대 {s.maxAttempts}회{s.reason && <> · {s.reason}</>}
-                  </p>
-                  {s.id === 'runbook.execute' && (
-                    <AllowList settings={settings} onSave={(v) => save.mutate({ autoAllowedSkills: v })} />
-                  )}
-                </li>
-              ))}
-          </ul>
-        </Panel>
-      ))}
+      <SkillBrowser skills={skills} groups={groups} settings={settings} onSaveAllow={(v) => save.mutate({ autoAllowedSkills: v })} />
     </>
+  );
+}
+
+const APPROVAL_LABEL = { none: '승인 없이 실행', required: '단계마다 승인 필요(24시간 유효)', blocked: '실행하지 않음(차단)' } as const;
+
+/** 스킬 목록(왼쪽) + 상세 패널(오른쪽). 미연결 스킬은 실행 가능한 것처럼 보이지 않게 흐리게 표시한다. */
+function SkillBrowser({ skills, groups, settings, onSaveAllow }: { skills: SkillDto[]; groups: string[]; settings: AgentSettingsDto; onSaveAllow: (v: string[]) => void }) {
+  const [selectedId, setSelectedId] = useState<string>(skills[0]?.id ?? '');
+  const [q, setQ] = useState('');
+  const [state, setState] = useState<'all' | 'runnable' | 'approval' | 'off'>('all');
+  const match = (s: SkillDto) =>
+    (state === 'all' || (state === 'runnable' ? s.state === 'enabled' : state === 'approval' ? s.state === 'approval_required' : ['not_connected', 'disabled', 'blocked'].includes(s.state))) &&
+    (!q.trim() || `${s.name} ${s.id} ${s.description}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const sel = skills.find((s) => s.id === selectedId);
+  return (
+    <section className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" aria-label="스킬 목록과 상세">
+      <Panel
+        title={`스킬 ${skills.length}개`}
+        actions={
+          <Segmented
+            label="실행 상태 필터"
+            size="sm"
+            value={state}
+            onChange={setState}
+            options={[
+              { value: 'all', label: '전체' },
+              { value: 'runnable', label: '바로 실행' },
+              { value: 'approval', label: '승인 필요' },
+              { value: 'off', label: '미연결·차단' },
+            ]}
+          />
+        }
+      >
+        <input aria-label="스킬 검색" placeholder="이름·ID·설명 검색" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} mb-3`} />
+        <div className="space-y-4">
+          {groups.map((g) => {
+            const list = skills.filter((s) => s.group === g && match(s));
+            if (!list.length) return null;
+            return (
+              <div key={g}>
+                <p className="eyebrow mb-1">{GROUP_LABEL[g] ?? g}</p>
+                <ul role="listbox" aria-label={GROUP_LABEL[g] ?? g} className="space-y-0.5">
+                  {list.map((s) => {
+                    const off = ['not_connected', 'disabled', 'blocked'].includes(s.state);
+                    return (
+                      <li key={s.id} role="option" aria-selected={s.id === selectedId}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(s.id)}
+                          className={cx('flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors', s.id === selectedId ? 'bg-sunken' : 'hover:bg-raised', off && 'opacity-60')}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{s.name}</span>
+                            <code className="block truncate text-[11px] text-ink-mute">{s.id}</code>
+                          </span>
+                          <AgentRiskBadge risk={s.risk} short />
+                          <SkillStateBadge state={s.state} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
+      <div className="lg:sticky lg:top-32 lg:self-start">
+        {sel ? (
+          <Panel key={sel.id} className="animate-enter" title={sel.name} description={<code>{sel.id}</code>} actions={<SkillStateBadge state={sel.state} />}>
+            <p className="text-[15px] leading-relaxed text-ink">{sel.description}</p>
+            {sel.reason && (
+              <div className="mt-3">
+                <Notice tone={sel.state === 'blocked' ? 'fail' : 'neutral'}>
+                  {sel.state === 'not_connected' ? '미연결 사유: ' : '사유: '}
+                  {sel.reason}
+                </Notice>
+              </div>
+            )}
+            <KeyValues
+              className="mt-5"
+              items={[
+                { k: '실행 가능 상태', v: SKILL_STATE_LABEL[sel.state] },
+                { k: '위험 정책', v: <span className="flex flex-wrap items-center gap-1.5"><AgentRiskBadge risk={sel.risk} /> {APPROVAL_LABEL[sel.approval]}</span> },
+                { k: '필요 파라미터', v: sel.inputFields.length ? <span className="flex flex-wrap gap-1">{sel.inputFields.map((f) => <code key={f} className="rounded-sm bg-sunken px-1.5 py-0.5 text-[11px]">{f}</code>)}</span> : '없음' },
+                { k: '지원 범위', v: `${GROUP_LABEL[sel.group] ?? sel.group} · ${sel.readOnly ? '읽기 전용' : '변경 작업'} · ${sel.external ? '외부 호출' : '내부 처리'}` },
+                { k: '제한', v: `제한 시간 ${Math.round(sel.timeoutMs / 1000)}초 · 최대 ${sel.maxAttempts}회 시도` },
+              ]}
+            />
+            {sel.id === 'runbook.execute' && <AllowList settings={settings} onSave={onSaveAllow} />}
+          </Panel>
+        ) : (
+          <EmptyState title="스킬을 선택하세요." />
+        )}
+      </div>
+    </section>
   );
 }
 

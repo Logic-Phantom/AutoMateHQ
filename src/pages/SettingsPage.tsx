@@ -66,7 +66,7 @@ export function SettingsPage() {
       <PageHeader
         title="연동 설정"
         description="실제 외부 연결이 확인되지 않은 항목은 완료로 표시하지 않습니다."
-        actions={<a href="/api/settings/export" className="rounded-md border border-line bg-surface px-3 py-1.5 text-sm hover:bg-neutral-soft">설정 내보내기(JSON)</a>}
+        actions={<a href="/api/settings/export" className="rounded-full border border-line bg-surface px-4 py-2 text-sm shadow-card hover:border-line-strong">설정 내보내기(JSON)</a>}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="온보딩 체크리스트">
@@ -93,7 +93,7 @@ export function SettingsPage() {
                 <dt>모드</dt><dd>{system.data.mode === 'demo' ? '샘플(데모)' : '운영'}</dd>
                 <dt>시간대</dt><dd>{system.data.timezone}</dd>
                 <dt>서비스 주소</dt><dd className="break-all">{system.data.publicBaseUrl ?? '미설정'}</dd>
-                <dt>Cron</dt><dd><code>{system.data.cron.expression}</code> (UTC)</dd>
+                <dt>실행 주기(Cron)</dt><dd><code>{system.data.cron.expression}</code> (UTC)</dd>
               </dl>
               <p className="text-xs text-ink-mute">{system.data.cron.note}</p>
               <ul className="space-y-1">
@@ -149,7 +149,7 @@ export function SettingsPage() {
           </div>
         </Panel>
 
-        <Panel title="Claude Code Routines" actions={<Button onClick={() => setRoutineOpen(true)}>Routine 추가</Button>}>
+        <Panel title="Claude Code Routine 목록" actions={<Button onClick={() => setRoutineOpen(true)}>Routine 추가</Button>}>
           <div className="space-y-3 text-sm">
             {routines.data?.length ? (
               <ul className="divide-y divide-line">

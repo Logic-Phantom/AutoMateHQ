@@ -5,7 +5,7 @@ import { DAILY_REPORT_TIME_LABEL, DAILY_REPORT_WINDOW_LABEL, INTEGRATION_STATUS_
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import type { KakaoStatusDto } from '@/types/api';
-import { Badge, Button, EmptyState, ErrorBox, integrationTone, Loading, Modal, Notice, PageHeader, Panel, Table, Td } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorBox, integrationTone, Loading, MetricStrip, Modal, Notice, PageHeader, Panel, Segmented, Table, Td } from '@/components/ui';
 
 interface History {
   history: { id: number; type: string; status: string; summary: string; sentAt: string | null; responseCode: string | null; error: string | null; createdAt: string }[];
@@ -27,6 +27,8 @@ export function NotificationsPage() {
   const [params, setParams] = useSearchParams();
   const [callback, setCallback] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [hType, setHType] = useState('all');
+  const [hStatus, setHStatus] = useState<'all' | 'sent' | 'failed' | 'skipped'>('all');
   useEffect(() => {
     const k = params.get('kakao');
     if (k) {
@@ -141,12 +143,60 @@ export function NotificationsPage() {
         </Panel>
       </div>
 
-      <Panel title="발송 이력" className="mt-4">
+      {!!history.data?.history.length && (
+        <MetricStrip
+          className="mt-4"
+          cols={4}
+          items={[
+            { label: '발송 기록', value: history.data.history.length },
+            { label: '발송 성공', value: history.data.history.filter((h) => h.status === 'sent').length, sub: '카카오 응답 기준(읽음 여부 모름)' },
+            { label: '실패', value: history.data.history.filter((h) => h.status === 'failed').length, tone: history.data.history.some((h) => h.status === 'failed') ? 'fail' : undefined },
+            { label: '건너뜀', value: history.data.history.filter((h) => h.status !== 'sent' && h.status !== 'failed').length, sub: '쿨다운·중복 방지' },
+          ]}
+        />
+      )}
+      <Panel
+        title="발송 이력"
+        className="mt-4"
+        actions={
+          !!history.data?.history.length && (
+            <Segmented
+              label="발송 상태 필터"
+              size="sm"
+              value={hStatus}
+              onChange={setHStatus}
+              options={[
+                { value: 'all', label: '전체' },
+                { value: 'sent', label: '발송' },
+                { value: 'failed', label: '실패' },
+                { value: 'skipped', label: '건너뜀' },
+              ]}
+            />
+          )
+        }
+      >
+        {!!history.data?.history.length && (
+          <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="알림 유형">
+            {['all', ...new Set(history.data.history.map((h) => h.type))].map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={hType === t}
+                onClick={() => setHType(t)}
+                className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${hType === t ? 'border-ink bg-ink text-canvas' : 'border-line text-ink-soft hover:bg-raised'}`}
+              >
+                {t === 'all' ? '모든 유형' : (TYPE_LABEL[t] ?? t)}
+              </button>
+            ))}
+          </div>
+        )}
         {!history.data?.history.length ? (
           <EmptyState title="발송 이력이 없습니다.">카카오를 연결한 뒤 테스트 메시지를 보내거나 정기 보고서가 발송되면 여기에 기록됩니다.</EmptyState>
         ) : (
           <Table head={['시각', '유형', '상태', '내용', '응답', '오류']}>
-            {history.data.history.map((h) => (
+            {history.data.history
+              .filter((h) => (hType === 'all' || h.type === hType) && (hStatus === 'all' || (hStatus === 'skipped' ? h.status !== 'sent' && h.status !== 'failed' : h.status === hStatus)))
+              .map((h) => (
               <tr key={h.id}>
                 <Td className="tabular whitespace-nowrap">{fmtDateTime(h.sentAt ?? h.createdAt)}</Td>
                 <Td>{TYPE_LABEL[h.type] ?? h.type}</Td>
