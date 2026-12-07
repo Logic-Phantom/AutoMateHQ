@@ -247,6 +247,9 @@ body::before {
 }
 
 body {
+  /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다(긴 영문·URL은 넘치지 않게 끊는다) */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   font-family: var(--font-sans);
   font-feature-settings: 'ss06';
   letter-spacing: -0.006em;

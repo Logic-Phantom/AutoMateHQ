@@ -61,9 +61,9 @@ export function OverviewPage() {
       {/* 1. 히어로: 두 톤 제목 + 지금 상태 한 문장 + 핵심 칩 / 오른쪽은 궤도 그래픽과 상태 알약 */}
       <header className="relative mb-10 grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
         <div className="relative z-10 min-w-0">
-          <h1 className="text-display font-bold tracking-[-0.045em]">
-            <span className="animate-rise inline">오늘의 자동화 </span>
-            <span className="animate-rise inline text-headline" style={{ animationDelay: '80ms' }}>
+          <h1 className="text-display font-bold tracking-[-0.045em] break-keep">
+            <span className="animate-rise inline-block">오늘의 자동화</span>{' '}
+            <span className="animate-rise inline-block text-headline" style={{ animationDelay: '80ms' }}>
               운영 현황
             </span>
           </h1>

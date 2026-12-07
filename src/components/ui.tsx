@@ -550,7 +550,7 @@ export interface Metric {
 export function MetricStrip({ items, className, cols = 4 }: { items: Metric[]; className?: string; cols?: 2 | 3 | 4 | 5 }) {
   const grid = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]', 5: 'sm:grid-cols-3 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]' }[cols];
   return (
-    <section className={cx('grid grid-cols-2 gap-3', grid, className)}>
+    <section className={cx('grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1', grid, className)}>
       {items.map((m, idx) => {
         const body = (
           <>

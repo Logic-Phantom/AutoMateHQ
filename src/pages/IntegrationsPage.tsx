@@ -43,7 +43,7 @@ const STATE_TONE: Record<IntegrationHealthState, Tone> = { CONNECTED: 'ok', EXPI
 /** 연동 상태 한눈에 보기: 지금 정상인가 / 곧 끊기는가 / 연결 자체가 없는가를 나눠 보여 준다 */
 function StatusRail({ items }: { items: { id: string; name: string; state: IntegrationHealthState; hint: string }[] }) {
   return (
-    <nav aria-label="연동 상태 요약" className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-5">
+    <nav aria-label="연동 상태 요약" className="card mb-4 grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-3 lg:grid-cols-5 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
       {items.map((i) => (
         <a key={i.id} href={`#${i.id}`} className="group flex flex-col gap-1 bg-surface px-4 py-3 transition-colors hover:bg-raised">
           <span className="flex items-center gap-2 text-xs text-ink-mute">
