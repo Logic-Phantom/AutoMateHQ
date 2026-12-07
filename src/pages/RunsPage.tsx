@@ -5,7 +5,8 @@ import { RUN_STATUS_LABEL, RUN_STATUSES, type RunStatus } from '@shared/constant
 import { errorMessage, get, post } from '@/lib/api';
 import { fmtDateTime, fmtDuration, newIdempotencyKey } from '@/lib/format';
 import type { ProjectDto, RunRow } from '@/types/api';
-import { Badge, Button, EmptyState, ErrorBox, ExternalLink, inputCls, Loading, Modal, Notice, PageHeader, Panel, runTone, Table, Td } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorBox, ExternalLink, inputCls, Loading, MetricStrip, Modal, Notice, PageHeader, Panel, runTone, Table, Td } from '@/components/ui';
+import { CHART, DailyStackChart, Legend, Sparkline } from '@/components/charts';
 
 interface RunDetail {
   run: Record<string, unknown>;
@@ -42,6 +43,7 @@ export function RunsPage() {
   return (
     <>
       <PageHeader title="실행 이력" description="GitHub Actions와 Heartbeat 실행 기록. 시간은 한국 시간." />
+      <RunTrend />
       <Panel>
         <div className="mb-3 flex flex-wrap gap-2">
           <select aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} w-auto`}>
@@ -169,5 +171,39 @@ export function RunsPage() {
         ) : null}
       </Modal>
     </>
+  );
+}
+
+const RUN_SERIES = [
+  { key: 'success', label: '성공', color: CHART.good },
+  { key: 'failure', label: '실패', color: CHART.critical },
+  { key: 'other', label: '기타', color: CHART.neutral },
+];
+
+/** 최근 14일 전체 실행 추이(대시보드와 같은 집계 API) */
+function RunTrend() {
+  const q = useQuery({
+    queryKey: ['stats'],
+    queryFn: () => get<{ daily: { date: string; success: number; failure: number; other: number }[] }>('/api/overview/stats?days=14'),
+  });
+  const daily = q.data?.daily ?? [];
+  if (!daily.length) return null;
+  const total = daily.reduce((s, d) => s + d.success + d.failure + d.other, 0);
+  const fail = daily.reduce((s, d) => s + d.failure, 0);
+  const ok = daily.reduce((s, d) => s + d.success, 0);
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_2fr]">
+      <MetricStrip
+        cols={2}
+        className="content-start lg:grid-cols-1"
+        items={[
+          { label: '14일 실행', value: total.toLocaleString('ko-KR'), chart: <Sparkline values={daily.map((d) => d.success + d.failure + d.other)} label="14일 일별 실행" width={84} height={26} /> },
+          { label: '성공률', value: ok + fail ? `${Math.round((ok / (ok + fail)) * 100)}%` : '-', sub: `실패 ${fail}회 · 취소·건너뜀 제외` },
+        ]}
+      />
+      <Panel title="최근 14일 실행 결과" actions={<Legend items={RUN_SERIES} />}>
+        <DailyStackChart data={daily} series={RUN_SERIES} unit="회" height={168} label="최근 14일 일별 실행 결과" />
+      </Panel>
+    </div>
   );
 }

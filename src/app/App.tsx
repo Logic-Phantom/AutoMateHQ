@@ -20,6 +20,10 @@ import { AnomalyDetailPage } from '@/pages/AnomalyDetailPage';
 import { IncidentDetailPage } from '@/pages/IncidentDetailPage';
 import { RunbooksPage } from '@/pages/RunbooksPage';
 import { IntegrationsPage } from '@/pages/IntegrationsPage';
+import { AgentPage } from '@/pages/AgentPage';
+import { AgentTaskPage } from '@/pages/AgentTaskPage';
+import { AgentMemoryPage } from '@/pages/AgentMemoryPage';
+import { AgentSkillsPage } from '@/pages/AgentSkillsPage';
 
 export function App() {
   const { session } = useSession();
@@ -30,6 +34,10 @@ export function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<OverviewPage />} />
+          <Route path="agent" element={<AgentPage />} />
+          <Route path="agent/tasks/:id" element={<AgentTaskPage />} />
+          <Route path="agent/memory" element={<AgentMemoryPage />} />
+          <Route path="agent/skills" element={<AgentSkillsPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:id" element={<ProjectDetailPage />} />
           <Route path="runs" element={<RunsPage />} />

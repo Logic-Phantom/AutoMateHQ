@@ -64,6 +64,7 @@ import { addManualUsage, usageSummary } from '../services/usage/service';
 import { idParam, ok, parseJsonBody } from './helpers';
 import { OAUTH_STATE_COOKIE } from './public';
 import { opsRoutes } from './ops';
+import { agentRoutes } from './agent';
 import { runbooksFor } from '../../../shared/ops';
 import { listAnalyses } from '../services/analysis/service';
 import { listExecutions } from '../services/runbooks/service';
@@ -740,6 +741,7 @@ export function adminRoutes(deps: AppDeps) {
 
   // ====================== AI Operations ======================
   app.route('/', opsRoutes(deps));
+  app.route('/', agentRoutes(deps));
 
   return app;
 }

@@ -13,6 +13,8 @@ import { snapshotHealth } from '../services/health/service';
 import { integrationOverview } from '../services/integrations/health';
 import { anomalyEvents, dispatchOpsAlerts, expiryEvents, recoveryEvents } from '../services/ops/alerts';
 import { verifyRecoveries } from '../services/runbooks/service';
+import { runAgentStep } from '../services/agent/scheduler';
+import { QueryBudget } from '../services/agent/budget';
 
 /**
  * Cloudflare Cron(10분마다, UTC 기준) 한 번에 수행하는 작업.
@@ -22,11 +24,14 @@ import { verifyRecoveries } from '../services/runbooks/service';
  * syncOnly 호출을 여러 번(각각 별도 Worker 실행 → 한도 별도) 보낸 뒤 전체 tick을 보내 모든 프로젝트를 최신으로 만든다.
  */
 export async function runScheduledTick(
-  env: Env,
+  rawEnv: Env,
   deps: AppDeps,
   scheduledTime: number,
   opts: { syncOnly?: boolean } = {},
 ): Promise<Record<string, unknown>> {
+  // 이번 호출에서 쓴 D1 쿼리 수만 센다(동작은 그대로). 마지막 Agent 단계가 호출당 50개 한도 중 남은 몫만 쓰게 한다
+  const counter = new QueryBudget(Number.POSITIVE_INFINITY);
+  const env: Env = { ...rawEnv, DB: counter.wrap(rawEnv.DB) as Env['DB'] };
   const db = env.DB;
   const now = deps.now();
   const holder = randomToken(8);
@@ -57,6 +62,8 @@ export async function runScheduledTick(
     if (new Date(scheduledTime).getUTCMinutes() < 10) await step('housekeeping', () => housekeeping(db, deps.now()));
     // ---- AI Operations(2.0): 기존 단계 뒤에 독립 단계로 붙인다. 실패해도 위 단계에는 영향이 없다 ----
     await runOpsSteps(env, deps, scheduledTime, step);
+    // ---- Personal Agent(3.0-A): 가장 마지막 독립 단계. 앞 단계가 쓴 쿼리 수를 보고 남은 몫 안에서만 처리한다 ----
+    await step('agent', () => runAgentStep(rawEnv, deps, scheduledTime, counter.used));
   } finally {
     await releaseLock(db, 'scheduler-tick', holder);
   }

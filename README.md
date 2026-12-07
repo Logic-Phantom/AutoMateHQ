@@ -69,6 +69,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 
 | # | 작업 | 메모 |
 |---|---|---|
+| 3.0 | **3.0-A Agent 운영 반영(사용자 승인 필요)** | 로컬 개발·테스트만 완료. 원격 반영은 `docs/AGENT_OPERATIONS.md` 순서대로: 복구 지점 확인 → `npx wrangler d1 migrations apply automatehq --remote`(0003: 새 테이블 4개, 기존 데이터 변경 없음) → `npm run deploy`. Secret·환경 변수 추가 없음 |
 | 0 | **JARVIS 예약 실행 확인** | 2026-11-19 확인: 판정은 ‘정상’이지만 06:47·07:07·07:37 예약 실행이 하나도 시작되지 않았고, 10:07 수동 실행만 성공했다. JARVIS에 백업 cron 08:23·10:43이 추가됐으므로(`8145082`) 2026-11-20 아침 `schedule` 실행이 수집되는지 확인. Claude Routine 저장소 추가·첫 AUDIT 완료(비공개 저장소 접근·결과 회신 정상) |
 | 1 | ~~DevVibe Heartbeat 연결~~ → **완료(커밋 감시로 대체)** | 루틴이 매일 `[자동 갱신]` 커밋을 남기므로 HQ가 커밋으로 감시. 루틴 수정·secret 불필요(docs/GITHUB_SETUP.md “저장소 커밋 감시”) |
 | 2 | ~~Routine 결과 회신 허용~~ **완료(2026-11-16)** | 루틴이 쓰는 claude.ai 클라우드 환경 `Default`의 네트워크 허용 도메인에 `automatehq.dlacoaud96.workers.dev` 추가(제한됨 모드 유지, 이 도메인 1개만). 다음 AUDIT 호출부터 HQ 콜백이 도착해 대시보드에 결과가 ‘완료’로 표시되는지 확인 필요. `Default` 환경은 다른 루틴(StrangeRecords·DevVibe·FactBokAI)도 쓰므로 이 도메인만 추가했다 |
@@ -117,6 +118,8 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | **복구 Runbook(2.0)** | 장애 유형별 11개 조치(LOW 점검·MEDIUM 재실행·HIGH 계획만), 사전 정의 Action Type만 실행, 승인 모달·idempotency·직전 상태 재검증, 실행 후 다음 동기화로 복구 성공/실패/미확인 검증, 감사 로그 |
 | **건강 점수(2.0)** | 성공률 30·예약 준수 25·결과물 완료 25·반복 장애 10·연동 신선도 10. 데이터 없는 항목은 평가 불가로 빼고 정규화, 7/14/30일, 하루 스냅샷·변화량 |
 | **연동 관리(2.0)** | GitHub(만료일 헤더 자동 확인·직접 입력·호출 한도·저장소 접근)·카카오(토큰 만료·갱신·발송)·Routine(호출·회신 대기)·Heartbeat·Webhook 상태, 30/14/7/3/1일 만료 단계 |
+| **AI Agent(3.0-A)** | 자연어 명령 → 규칙 기반 해석(무료) → 코드 등록 Skill 계획 미리보기 → 위험 등급(A0~A4)별 즉시 실행/승인 후 실행 → 기존 기록으로 검증(요청 수락 ≠ 완료). 승인은 Step·파라미터 해시 단위·24시간 만료·실행 직전 재검증, 같은 외부 조치 하루 1회, 미연결 요청(제작·게시·메일·일정·예약·브라우저)은 이유와 함께 표시. 프로젝트 기억(선호·규칙·운영 사실·제안 인사이트, 비밀 값 거부). D1 호출당 쿼리 50개 안에서 나눠 처리(요청·`:10/:40` tick) |
+| **디자인(3.0)** | 점 격자 캔버스·모노 라벨·경로 표시, 오늘 상태를 한 문장으로 보여 주는 대시보드 히어로, 헤어라인 지표 띠, 상태 점 칩, 검은 주 버튼, 그룹 사이드바, Agent·실행 이력·장애·게시 화면에 차트(누적 막대·분포 막대·가로 막대·스파크라인) |
 | **대시보드(2.0)** | AI Operations KPI 8개 + AI Operations Summary·Anomaly Monitor·Recovery Center·Project Health·Integration Health, 다크 테마(OS 설정), 08:00 보고서에 운영 요약 1줄(200자 안에 들어갈 때만) |
 
 ## 기술 스택
@@ -164,11 +167,12 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [아키텍처](docs/ARCHITECTURE.md) · [로컬 실행](docs/SETUP.md) · [배포](docs/DEPLOYMENT.md) · [보안](docs/SECURITY.md) · [운영 Runbook](docs/RUNBOOK.md)
 - [카카오 설정](docs/KAKAO_SETUP.md) · [GitHub 설정](docs/GITHUB_SETUP.md) · [Claude Routines](docs/CLAUDE_ROUTINES_SETUP.md) · [Heartbeat 연동](docs/HEARTBEAT_INTEGRATION.md)
 - [공식 문서 확인 기록](docs/INTEGRATION_REFERENCES.md)
+- 3.0-A: [Agent 아키텍처](docs/AGENT_ARCHITECTURE.md) · [Skill·위험 정책](docs/AGENT_SKILLS.md) · [Agent 운영](docs/AGENT_OPERATIONS.md)
 - 2.0: [AI 장애 분석](docs/AI_ANALYSIS.md) · [이상 징후 감지](docs/ANOMALY_DETECTION.md) · [복구 Runbook](docs/RUNBOOK.md#복구-runbook-시스템20) · [건강 점수](docs/HEALTH_SCORE.md) · [연동 관리](docs/INTEGRATIONS.md)
 
-## 메뉴(2.0)
+## 메뉴(3.0)
 
-대시보드 · 프로젝트(건강 점수 열·상세 점수) · 실행 이력 · **이상 징후** · 장애 관리(→ **장애 상세: AI 분석·Runbook**) · **복구 Runbook** · AI 유지보수 · 콘텐츠 게시 · 비용·사용량 · 알림 · **연동 관리** · 연동 설정
+// 개요: 대시보드 · **AI Agent**(명령·작업 / 프로젝트 기억 / Skill·설정) — // 운영: 프로젝트(건강 점수 열·상세 점수) · 실행 이력 · **이상 징후** · 장애 관리(→ **장애 상세: AI 분석·Runbook**) · **복구 Runbook** · AI 유지보수 · 콘텐츠 게시 · 비용·사용량 · 알림 · **연동 관리** · 연동 설정
 
 ## 기획서(슈퍼프롬프트) 검토 후 바꾼 점
 
@@ -202,6 +206,33 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 | 정기 보고서에 운영 요약 | 200자 제한 | 요약 1줄은 기존 정보(문제 프로젝트·분석)가 줄지 않을 때만 넣고 상세는 보고서 페이지 |
 | 모든 작업을 매 tick | D1 호출당 쿼리 한도·Cron 한도 | 기존 단계 뒤 독립 단계로: 복구 검증(매 tick)·이상 징후(30분)·건강 점수/만료(1시간). AI(Routine) 자동 호출 없음 |
 | 매번 비밀번호 입력(사용자 요청) | 비밀번호를 코드·브라우저에 저장하면 위험 | ‘이 기기에서 로그인 유지’: 90일 HttpOnly 세션(사용 시 연장) + 모든 기기 로그아웃. 비밀번호는 저장하지 않음 |
+
+## 3.0-A 프롬프트 검토 후 바꾼 점(2026-12-07)
+
+| 프롬프트 | 문제 | 반영 |
+|---|---|---|
+| API `/api/v1/agent/*` | 기존 규칙: `/api/v1`은 서명 기반 외부 계약 전용, 관리자 API는 `/api/*` | `/api/agent/*`(관리자 세션 + CSRF) |
+| 요청 한 번에 계획 전체 실행 | D1 무료 플랜 호출당 쿼리 50개. 11단계 복구 계획은 한 번에 못 끝냄 | 쿼리 예산(요청 40, tick은 남은 몫 최대 24)으로 나눠 처리하고 D1에 상태를 남겨 화면 요청·다음 tick이 이어받음. lease로 중복 처리 방지 |
+| 스케줄러 tick마다 Agent 처리 | 기존 tick 사용량이 16~50+ 쿼리로 들쭉날쭉(하루 첫 tick은 이미 50 근처) | 기존 tick이 쓴 쿼리를 세어(동작 변화 없음) 남은 몫만 사용, 부족하면 건너뜀. 가벼운 `:10`·`:40` tick만 |
+| 클라이언트가 계획(Step)을 보내 실행 | 조작된 Step 실행 위험 | 서버가 계획을 다시 만들고 화면에서 본 `planHash`와 다르면 409. 클라이언트는 Step을 보낼 수 없음 |
+| Task 단위 승인 | 승인 후 파라미터가 바뀌어도 실행될 수 있음 | Step·파라미터 해시 단위 승인, 24시간 만료, 실행 직전 재검증, 바뀌면 승인 무효 |
+| 승인 대기 Step이 여럿일 때 | 모두 승인해야 실행되면 급한 조치가 늦어짐 | 승인한 Step은 바로 실행, 남은 승인 기한은 늘리지 않음 |
+| 중복 실행 방지(Task 안) | 다른 문구로 만든 Task가 같은 재실행을 또 요청 | `effect_key` 부분 UNIQUE(외부 변경 Runbook·Routine 하루 1회). HQ 안 LOW 점검은 제외 |
+| A2 자동 실행 허용 | 허용 범위가 넓으면 사실상 무승인 | 사전 허용은 A2 Runbook 키 단위만, A3·A4는 설정으로도 불가 |
+| 콘텐츠 제작·게시·메일·일정·예약·브라우저 Skill | 무료 운영·외부 저장소 수정 금지 원칙과 충돌 | ‘미연결’로 등록해 이유를 보여 주고 실행하지 않음(Task는 부분 성공) |
+| 실행 결과 = 성공 | Runbook·Routine은 요청 수락만 즉시 알 수 있음 | 검증 상태 분리(요청 수락·시작·보고·검증·확인 불가), 기존 기록을 다시 읽어 판정, 24시간 지나면 확인 불가 |
+| Agent가 기억 자동 저장 | 잘못된 학습이 정책처럼 쓰일 위험 | Agent 기억은 근거와 함께 ‘제안’, 사용자가 확인해야 확정. 기억은 참고만, 권한 불변. 비밀 값 정규식 차단 |
+| LLM 해석기 | 유료 API 금지 | 규칙 기반 해석기 + `AgentProvider` 교체점만 둠 |
+| 위험 프로젝트 ‘순위’ | 데이터 부족 프로젝트가 1위로 오해될 수 있음 | 높음/주의/낮음/평가 불가 묶음으로 표시 |
+| (발견) 데모 초기화 | 새 테이블 외래 키로 `demo-reset` 실패 | 초기화 스크립트에 Agent 테이블 추가 |
+
+## 테스트 결과(2026-12-07 Windows 로컬, 3.0-A)
+
+- `tsc -b` 통과 · `npm run lint` 통과
+- 단위·통합 **200개 통과**(최신 main 기준 기존 144 + 신규 56: 명령 해석·계획·승인 정책·상태 전이·Skill 등록/입출력 검증·재시도·검증 판정·보고서·해시·쿼리 예산·스케줄러 시각대/예산·비밀 값 차단, 통합: 인증/CSRF·migration·읽기 전용 실행·PLAN_CHANGED·복구 승인/거절/만료/취소/파라미터 변경·여러 승인 대기·중복 조치·부분 실패·콘텐츠 검증 구분·Routine 회신·스케줄러 이어받기·중단 복구·기억 CRUD·설정)
+- E2E **16개 통과**(기존 9 + 신규 7: Agent 메뉴·읽기 전용 실행·미연결 요청·승인 모달/거절·기억·Skill·모바일 375px)
+- `npm run build` 성공 · `wrangler deploy --dry-run` 성공(gzip 269 KiB). Vite 500 kB 청크 경고는 이전부터 있던 것
+- 원격 D1·배포·Secret·외부 저장소는 건드리지 않음
 
 ## 테스트 결과(2026-11-30 Windows 로컬, 2.0)
 
@@ -386,3 +417,8 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 이전 오탐 확인: 12-03 청약·고정비 ‘실행 시간 7배(3분, 중앙값 0분)’ 심각 장애 — 백업 cron이 ‘이미 보냄’으로 20초 만에 끝나 중앙값이 0분대가 된 탓
 - HQ 수정(`e68c362`): ① 반복 실패 뒤 최신 실행 2회 연속 성공이면 `FAILURE_BURST` 미감지(`FAILURE_RECOVERY_SUCCESSES`) ② 심각→주의로 내려오면 자동 등록한 장애 종료(다시 심각해지면 새로 등록) ③ 실행 시간 급증 ‘심각’은 증가량 10분 이상일 때만(`DURATION_CRITICAL_DELTA_SECONDS`), 미만은 주의
 - 검증: typecheck·lint 통과, `npm test` 144개 통과(테스트 3개 추가). 운영 배포(버전 `2184ca19`, migration 없음) → 08:20 KST 점검에서 IssueFlow 이상 징후·장애 #51 자동 해결. 남은 미해결 장애는 #52 1건
+
+### 2026-12-07 — 3.0-A Personal Agent·디자인 개편
+- Agent 실행 계층: migration 0003(새 테이블 4개), `/api/agent/*`, Skill 27개(연결 18·미연결 9), 계획·승인·실행·검증·기억, 스케줄러 마지막 단계(남은 쿼리 몫만)
+- 화면: AI Agent(명령·계획 미리보기·작업 상세 타임라인·승인 모달·기억·Skill), 전체 디자인 개편(점 격자·모노 라벨·히어로 문장·지표 띠·상태 점 칩·그룹 사이드바·로그인 분할 화면), 실행 이력·장애·게시·Agent에 차트 추가
+- 문서 3종(`AGENT_ARCHITECTURE`·`AGENT_SKILLS`·`AGENT_OPERATIONS`). 운영 반영은 사용자 승인 후(남은 작업 3.0)

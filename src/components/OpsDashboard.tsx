@@ -40,11 +40,11 @@ function Kpi({
   tone?: 'fail' | 'warn';
 }) {
   return (
-    <Link to={to} className="block rounded-lg border border-line bg-surface px-3.5 py-3 hover:border-line-strong">
+    <Link to={to} className="block min-w-0 bg-surface px-4 py-3.5 transition-colors hover:bg-sunken/50">
       <p className="text-xs font-medium whitespace-nowrap text-ink-mute">{label}</p>
       <p
         className={cx(
-          'tabular mt-1 text-title font-semibold',
+          'metric mt-1.5 text-[22px] leading-none font-semibold',
           tone === 'fail' ? 'text-fail-ink' : tone === 'warn' ? 'text-warn-ink' : 'text-ink',
         )}
       >
@@ -75,7 +75,7 @@ export function OpsKpiRow() {
     );
   const k = q.data!.kpi;
   return (
-    <section aria-label="AI Operations 지표" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+    <section aria-label="AI Operations 지표" className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line shadow-hairline sm:grid-cols-4 xl:grid-cols-8">
       <Kpi
         label="평균 건강 점수"
         value={k.healthAverage === null ? '-' : String(k.healthAverage)}
@@ -141,7 +141,7 @@ export function OpsSections() {
   const insufficient = d.health.summary.distribution.INSUFFICIENT ?? 0;
 
   return (
-    <div className="mt-3 grid gap-3 lg:grid-cols-2">
+    <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <Panel
         title="AI Operations Summary"
         actions={

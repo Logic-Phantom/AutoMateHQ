@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { cx } from './ui';
 
 /**
@@ -69,7 +70,22 @@ export function SegmentedBar({ parts, label, height = 8 }: { parts: { key: strin
 }
 
 /** 작은 추세선(스파크라인). 단일 시리즈, 마지막 점만 강조. */
-export function Sparkline({ values, color = CHART.series1, width = 96, height = 28, label }: { values: number[]; color?: string; width?: number; height?: number; label: string }) {
+export function Sparkline({
+  values,
+  color = CHART.series1,
+  width = 96,
+  height = 28,
+  label,
+  fluid,
+}: {
+  values: number[];
+  color?: string;
+  width?: number;
+  height?: number;
+  label: string;
+  /** 부모 폭에 맞춰 늘린다(선 굵기는 유지, 끝점 표시는 생략) */
+  fluid?: boolean;
+}) {
   if (values.length < 2) return null;
   const max = Math.max(1, ...values);
   const step = (width - 6) / (values.length - 1);
@@ -77,10 +93,18 @@ export function Sparkline({ values, color = CHART.series1, width = 96, height = 
   const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   const last = pts[pts.length - 1]!;
   return (
-    <svg role="img" aria-label={`${label}: ${values.join(', ')}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
+    <svg
+      role="img"
+      aria-label={`${label}: ${values.join(', ')}`}
+      width={fluid ? '100%' : width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio={fluid ? 'none' : undefined}
+      className="block overflow-visible"
+    >
       <path d={`${d} L${last[0]},${height - 3} L3,${height - 3} Z`} fill={color} opacity={0.1} />
-      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r={4} fill={color} stroke={CHART.surface} strokeWidth={2} />
+      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {!fluid && <circle cx={last[0]} cy={last[1]} r={4} fill={color} stroke={CHART.surface} strokeWidth={2} />}
     </svg>
   );
 }
@@ -140,5 +164,100 @@ export function ChartTooltip({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** 일별 누적 막대(한 축). 시리즈 색은 상태색만 쓰고, 범례는 호출하는 쪽 Panel 머리에 둔다. */
+export function DailyStackChart({
+  data,
+  series,
+  unit = '건',
+  height = 176,
+  label,
+}: {
+  data: Record<string, number | string>[];
+  series: { key: string; label: string; color: string }[];
+  unit?: string;
+  height?: number;
+  label: string;
+}) {
+  const shortDate = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  return (
+    <div style={{ height }} role="img" aria-label={label}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 6, right: 0, left: -22, bottom: 0 }} barCategoryGap="30%">
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={(d: string) => shortDate(String(d))}
+            tickLine={false}
+            axisLine={{ stroke: CHART.axis }}
+            tick={{ fill: CHART.inkMute, fontSize: 11 }}
+            interval="preserveStartEnd"
+            minTickGap={14}
+          />
+          <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: CHART.inkMute, fontSize: 11 }} width={40} />
+          <Tooltip
+            cursor={{ fill: CHART.hoverWash }}
+            content={({ active, payload, label: l }) => (
+              <ChartTooltip
+                active={active}
+                label={l ? shortDate(String(l)) : undefined}
+                rows={(payload ?? []).map((p) => ({ name: String(p.name), value: `${p.value}${unit}`, color: String(p.color) }))}
+              />
+            )}
+          />
+          {series.map((s, i) => (
+            <Bar
+              key={s.key}
+              dataKey={s.key}
+              name={s.label}
+              stackId="s"
+              fill={s.color}
+              maxBarSize={22}
+              isAnimationActive={false}
+              stroke={CHART.surface}
+              strokeWidth={1}
+              radius={i === series.length - 1 ? [4, 4, 0, 0] : undefined}
+            />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** 최근 n일 날짜 키(로컬 YYYY-MM-DD) */
+export function lastDays(n: number, now = new Date()): string[] {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(now.getTime() - (n - 1 - i) * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+}
+
+/** ISO 시각 → 로컬 날짜 키 */
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 가로 막대 목록(크기 비교). 막대는 한 색, 값은 잉크색 숫자로 오른쪽에 */
+export function BarList({ items, unit = '', color = CHART.series1 }: { items: { label: string; value: number; hint?: string }[]; unit?: string; color?: string }) {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  return (
+    <ul className="space-y-2.5">
+      {items.map((i) => (
+        <li key={i.label} title={i.hint} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
+          <span className="truncate text-ink-soft">{i.label}</span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-sunken">
+            <span className="block h-full rounded-full" style={{ width: `${(i.value / max) * 100}%`, background: color }} />
+          </span>
+          <span className="tabular w-10 text-right font-medium text-ink">
+            {i.value}
+            {unit}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

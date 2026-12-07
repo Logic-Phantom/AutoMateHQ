@@ -394,7 +394,7 @@ export function FilterTabs<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1">
+    <div role="tablist" aria-label={label} className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md bg-sunken p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -403,8 +403,8 @@ export function FilterTabs<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'rounded-md px-3 py-1.5 text-sm',
-            value === o.value ? 'bg-ink text-surface' : 'text-ink-soft hover:bg-neutral-soft',
+            'rounded-[6px] px-3 py-1 text-label transition-colors',
+            value === o.value ? 'bg-surface font-medium text-ink shadow-hairline ring-1 ring-line' : 'text-ink-mute hover:text-ink',
           )}
         >
           {o.label}

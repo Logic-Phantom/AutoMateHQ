@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Link, useInRouterContext, useLocation } from 'react-router';
 import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, XCircle } from 'lucide-react';
 
 export function cx(...v: (string | false | null | undefined)[]) {
@@ -15,8 +16,8 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
   const styles: Record<Variant, string> = {
-    primary: 'bg-brand text-white hover:bg-brand-ink border-transparent',
-    secondary: 'bg-surface text-ink border-line-strong hover:bg-sunken',
+    primary: 'bg-ink text-surface hover:opacity-85 border-transparent',
+    secondary: 'bg-surface text-ink border-line shadow-hairline hover:border-line-strong hover:bg-sunken/60',
     danger: 'bg-surface text-fail-ink border-fail/40 hover:bg-fail-soft',
     ghost: 'bg-transparent text-ink-soft border-transparent hover:bg-sunken hover:text-ink',
   };
@@ -26,7 +27,7 @@ export function Button({
       {...rest}
       disabled={rest.disabled || loading}
       className={cx(
-        'inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-3 text-label font-medium transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-3 text-label font-medium whitespace-nowrap transition-[background-color,border-color,opacity] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45',
         styles[variant],
         className,
       )}
@@ -55,17 +56,19 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-const TONES = {
-  ok: 'bg-ok-soft text-ok-ink',
-  fail: 'bg-fail-soft text-fail-ink',
-  warn: 'bg-warn-soft text-warn-ink',
-  neutral: 'bg-neutral-soft text-neutral-ink',
-  brand: 'bg-brand-soft text-brand-ink',
-} as const;
-export type Tone = keyof typeof TONES;
+const DOTS = { ok: 'bg-ok', fail: 'bg-fail', warn: 'bg-warn', neutral: 'bg-neutral', brand: 'bg-brand' } as const;
+export type Tone = keyof typeof DOTS;
+/** 상태 칩: 채운 배경 대신 헤어라인 + 상태 점. 색만으로 구분하지 않도록 항상 글자와 함께 쓴다 */
 export function Badge({ tone = 'neutral', children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={cx('inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap', TONES[tone])}>
+    <span
+      title={title}
+      className={cx(
+        'inline-flex h-[22px] items-center gap-1.5 rounded-full border border-line bg-surface px-2 text-xs font-medium whitespace-nowrap',
+        tone === 'fail' ? 'text-fail-ink' : 'text-ink-soft',
+      )}
+    >
+      <span aria-hidden className={cx('size-1.5 shrink-0 rounded-full', DOTS[tone])} />
       {children}
     </span>
   );
@@ -90,12 +93,19 @@ export function integrationTone(status: string | undefined): Tone {
 }
 
 // ---------------- Layout pieces ----------------
+function RoutePath() {
+  const { pathname } = useLocation();
+  return <p className="eyebrow mb-2">~{pathname === '/' ? '/' : pathname}</p>;
+}
+
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+  const inRouter = useInRouterContext();
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        {inRouter && <RoutePath />}
         <h1 className="text-title font-semibold text-ink">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
+        {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-mute">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -104,21 +114,21 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Panel({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('min-w-0 rounded-lg border border-line bg-surface', className)}>
+    <section className={cx('min-w-0 rounded-lg border border-line bg-surface shadow-hairline', className)}>
       {(title || actions) && (
-        <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-2">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pt-3.5">
           <h2 className="text-label font-semibold whitespace-nowrap text-ink">{title}</h2>
           {actions}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className={cx('px-5 pb-5', title || actions ? 'pt-2' : 'pt-5')}>{children}</div>
     </section>
   );
 }
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-md border border-dashed border-line px-4 py-8 text-center">
+    <div className="rounded-md bg-sunken/60 px-4 py-10 text-center">
       <p className="text-sm font-medium text-ink-soft">{title}</p>
       {children && <div className="mt-2 text-sm text-ink-mute">{children}</div>}
     </div>
@@ -151,8 +161,9 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 }
 
 export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  const border = { ok: 'border-ok/30', fail: 'border-fail/30', warn: 'border-warn/40', neutral: 'border-line', brand: 'border-brand/30' }[tone];
-  return <div className={cx('rounded-md border px-3 py-2 text-sm', TONES[tone], border)}>{children}</div>;
+  // 넓은 색 면 대신 왼쪽 강조선 하나로 성격을 알린다
+  const bar = { ok: 'border-ok', fail: 'border-fail', warn: 'border-warn', neutral: 'border-line-strong', brand: 'border-brand' }[tone];
+  return <div className={cx('rounded-r-md border-l-2 bg-sunken/70 px-3 py-2 text-sm leading-relaxed text-ink-soft', bar)}>{children}</div>;
 }
 
 // ---------------- Table ----------------
@@ -161,9 +172,9 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead>
-          <tr className="border-b border-line bg-sunken/60 text-xs text-ink-mute">
+          <tr className="border-b border-line text-xs text-ink-mute">
             {head.map((h, i) => (
-              <th key={i} scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
+              <th key={i} scope="col" className="px-3 pt-1 pb-2 font-medium whitespace-nowrap first:pl-0">
                 {h}
               </th>
             ))}
@@ -176,7 +187,7 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
   );
 }
 export const Td = ({ children, className }: { children?: ReactNode; className?: string }) => (
-  <td className={cx('px-3 py-2.5 align-top', className)}>{children}</td>
+  <td className={cx('px-3 py-3 align-top first:pl-0', className)}>{children}</td>
 );
 
 // ---------------- Modal (native dialog: 포커스 트랩·Esc 지원) ----------------
@@ -208,15 +219,15 @@ export function Modal({
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={onClose}
-      className="m-auto w-[min(92vw,560px)] rounded-lg border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-scrim"
+      className="m-auto w-[min(92vw,560px)] rounded-lg border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-scrim backdrop:backdrop-blur-[2px]"
     >
-      <div className="border-b border-line px-5 py-3">
+      <div className="px-5 pt-4 pb-1">
         <h2 id={titleId} className="text-base font-semibold">
           {title}
         </h2>
       </div>
       <div className="max-h-[70vh] overflow-y-auto px-5 py-4 text-sm">{children}</div>
-      {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      {footer && <div className="flex justify-end gap-2 px-5 pt-1 pb-4">{footer}</div>}
     </dialog>
   );
 }
@@ -237,7 +248,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 export const inputCls =
-  'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm placeholder:text-ink-mute focus:border-brand disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-mute aria-[invalid=true]:border-fail';
+  'w-full rounded-md border border-line bg-surface px-3 py-2 text-sm shadow-hairline placeholder:text-ink-mute focus:border-ink-mute focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-mute aria-[invalid=true]:border-fail';
 
 export function SampleBanner() {
   return (
@@ -253,5 +264,49 @@ export function ExternalLink({ href, children }: { href: string | null | undefin
     <a href={href} target="_blank" rel="noopener noreferrer" className="text-brand-ink underline-offset-2 hover:underline">
       {children}
     </a>
+  );
+}
+
+// ---------------- Metric strip ----------------
+/**
+ * 지표 띠: 같은 크기 카드를 여러 개 늘어놓는 대신 한 컨테이너를 헤어라인으로 나눈다.
+ * 칸마다 라벨·큰 숫자·보조 문구, 필요하면 작은 차트(스파크라인·막대)를 오른쪽/아래에 둔다.
+ */
+export interface Metric {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  chart?: ReactNode;
+  tone?: 'fail' | 'warn';
+  href?: string;
+}
+export function MetricStrip({ items, className, cols = 4 }: { items: Metric[]; className?: string; cols?: 2 | 3 | 4 | 5 }) {
+  const grid = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4', 5: 'sm:grid-cols-3 lg:grid-cols-5' }[cols];
+  return (
+    <section className={cx('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line shadow-hairline', grid, className)}>
+      {items.map((m) => {
+        const body = (
+          <>
+            <p className="text-xs font-medium whitespace-nowrap text-ink-mute">{m.label}</p>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <p className={cx('metric text-metric font-semibold', m.tone === 'fail' ? 'text-fail-ink' : m.tone === 'warn' ? 'text-warn-ink' : 'text-ink')}>
+                {m.value}
+              </p>
+              {m.chart}
+            </div>
+            {m.sub && <p className="mt-1.5 truncate text-xs text-ink-mute">{m.sub}</p>}
+          </>
+        );
+        return m.href ? (
+          <Link key={m.label} to={m.href} className="min-w-0 bg-surface px-4 py-4 transition-colors hover:bg-sunken/50">
+            {body}
+          </Link>
+        ) : (
+          <div key={m.label} className="min-w-0 bg-surface px-4 py-4">
+            {body}
+          </div>
+        );
+      })}
+    </section>
   );
 }
