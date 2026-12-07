@@ -34,7 +34,7 @@ export function LoginPage() {
             <span className="animate-rise block">흩어진 자동화를</span>
             <span className="animate-rise block text-headline" style={{ animationDelay: '80ms' }}>한 화면에서 지켜봅니다.</span>
           </h1>
-          <pre className="mt-10 max-w-lg overflow-hidden rounded-lg bg-inverse p-5 font-mono text-[12px] leading-6 text-inverse-mute">
+          <pre className="mt-10 max-w-lg overflow-hidden rounded-[20px] bg-inverse shadow-card p-5 font-mono text-[12px] leading-6 text-inverse-mute">
             <span className="text-inverse-ink">$ hq 상태 --전체</span>
             {`
   프로젝트   GitHub Actions · Heartbeat 감시
@@ -47,7 +47,10 @@ export function LoginPage() {
         </section>
         <form onSubmit={submit} className="animate-enter mx-auto w-full max-w-sm space-y-4 card p-8">
           <div className="flex items-center gap-3">
-            <span aria-hidden className="flex h-9 items-center rounded-md bg-ink px-2 font-mono text-sm font-semibold text-canvas">HQ</span>
+            <svg aria-hidden viewBox="0 0 34 22" className="h-[22px] w-[34px] shrink-0 text-ink">
+              <path d="M9 0h8L8 22H0z" fill="currentColor" />
+              <path d="M25 0h9l-9 22h-8z" fill="currentColor" opacity=".9" />
+            </svg>
             <div>
               <h2 className="text-lg font-semibold tracking-tight">AI Automation HQ</h2>
               <p className="eyebrow">관리자 로그인</p>
