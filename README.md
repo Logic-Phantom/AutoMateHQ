@@ -72,7 +72,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | # | 작업 | 메모 |
 |---|---|---|
 | 3.0 | ~~3.0-A Agent 운영 반영~~ **완료(2026-12-07)** | 원격 D1 migration 0003 적용 확인(`migrations list --remote`: 적용할 것 없음), 3.2 UI와 함께 `npm run deploy`로 배포(버전 `96bb4688`, 배포 전 D1 북마크 `00000ab9-00000000-0000513a-…`). `/api/health` 200·새 번들 응답 확인. **남은 확인: 운영에서 로그인 → AI 에이전트 메뉴 → “오늘 전체 프로젝트 상태를 확인해 줘” 실행(사용자)** |
-| 0-1 | **아침 브리핑 허브(MorningBrief) 감시 등록 — 사용자 승인 필요** | 2026-12-08 카톡 통합: JARVIS·CHIPLY·청약·고정비는 `DELIVERY_MODE=digest`로 카톡 대신 `digest/latest.json`만 기록하고, 허브가 07:12 KST에 카톡 1건을 보낸다. 프리셋 `morningbrief`(daily.yml, 07:12, 유예 150분, 높음)를 추가했다. 운영 반영 순서: ① GitHub 토큰 “AI Automation HQ” 저장소 목록에 MorningBrief 추가(사용자) ② Worker 배포(프리셋 목록·문구) ③ 대시보드 “기존 저장소에서 추가” 또는 seed SQL에서 morningbrief만 등록 ④ 연결 테스트. 운영 D1의 기존 4개 프로젝트 기대 시각(07:07·06:47)은 그대로이며, 바꾸려면 프로젝트 편집에서 Worker 시작 시각(06:54~06:56)으로 맞춘다 |
+| 0-1 | ~~아침 브리핑 허브(MorningBrief) 감시 등록~~ **완료(2026-12-08)** | 토큰 저장소 추가(11 → 12개) → Worker 배포(버전 `78de85d7`) → 운영 프로젝트 ID 15(07:12, 유예 150분, 높음) 연결 테스트 정상(비공개·워크플로 active·실행 7건 성공 수집). 기존 4개 기대 시각도 Worker 시작 시각(JARVIS 06:54·청약/고정비 06:55·CHIPLY 06:56)으로 변경. **남은 확인: 2026-12-09 아침 첫 정시 판정(허브 07:12 실행이 ‘정상’으로 잡히는지)** |
 | 0 | **JARVIS 예약 실행 확인** | 2026-11-19 확인: 판정은 ‘정상’이지만 06:47·07:07·07:37 예약 실행이 하나도 시작되지 않았고, 10:07 수동 실행만 성공했다. JARVIS에 백업 cron 08:23·10:43이 추가됐으므로(`8145082`) 2026-11-20 아침 `schedule` 실행이 수집되는지 확인. Claude Routine 저장소 추가·첫 AUDIT 완료(비공개 저장소 접근·결과 회신 정상) |
 | 1 | ~~DevVibe Heartbeat 연결~~ → **완료(커밋 감시로 대체)** | 루틴이 매일 `[자동 갱신]` 커밋을 남기므로 HQ가 커밋으로 감시. 루틴 수정·secret 불필요(docs/GITHUB_SETUP.md “저장소 커밋 감시”) |
 | 2 | ~~Routine 결과 회신 허용~~ **완료(2026-11-16)** | 루틴이 쓰는 claude.ai 클라우드 환경 `Default`의 네트워크 허용 도메인에 `automatehq.dlacoaud96.workers.dev` 추가(제한됨 모드 유지, 이 도메인 1개만). 다음 AUDIT 호출부터 HQ 콜백이 도착해 대시보드에 결과가 ‘완료’로 표시되는지 확인 필요. `Default` 환경은 다른 루틴(StrangeRecords·DevVibe·FactBokAI)도 쓰므로 이 도메인만 추가했다 |
@@ -91,7 +91,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | Cloudflare Secrets | `ADMIN_PASSWORD_HASH` `HQ_ENCRYPTION_KEY` `GITHUB_WEBHOOK_SECRET` `KAKAO_REST_API_KEY` `KAKAO_CLIENT_SECRET` |
 | 스케줄러 | 주: Durable Object 알람 `SchedulerAlarm`(10분 경계, `worker/src/scheduler/alarm.ts`). 백업: `.github/workflows/scheduler.yml`(실제 4~9시간 간격) → `POST /api/v1/scheduler/tick?phase=sync` ×3 + `/tick` ×1, GitHub OIDC 인증. 정기 보고서 08:00~22:00 KST 따라잡기 |
 | 카카오 | Kakao Developers 앱 “AI Automation HQ” ID 1651324, 토큰 D1 암호화 저장, refresh 만료 2027-01-14(매일 발송되면 자동 연장) |
-| GitHub 토큰 | Fine-grained “AI Automation HQ”, 저장소 11개(2026-11-18 JARVIS 추가), Actions RW + Metadata R, **2027-02-13 만료** |
+| GitHub 토큰 | Fine-grained “AI Automation HQ”, 저장소 12개(2026-11-18 JARVIS, 2026-12-08 MorningBrief 추가), Actions RW + Metadata R, **2027-02-13 만료** |
 | Claude Routine | “AI Automation HQ 읽기 전용 점검” `trig_017vutgzRs5qAiUeLkLtTMYu`, API 트리거, 저장소 11개(2026-11-18 JARVIS 추가), HQ 등록명 “데일리”(audit) |
 | 프로젝트 등록 | `node scripts/seed-presets.mjs > .wrangler/presets.sql` → `npx wrangler d1 execute automatehq --remote --file .wrangler/presets.sql` (있는 key는 건너뜀) |
 | 배포 | `npm run deploy` 또는 `npx vite build` → `npx wrangler deploy` |
@@ -331,8 +331,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - [ ] 2.0 배포 후 ‘이 기기에서 로그인 유지’로 1회 로그인, GitHub 연결 테스트로 토큰 만료일 확인
 - [ ] (선택) Claude Routine 프롬프트에 `analysis` 회신 필드 안내 추가(기존 루틴 수정이라 사용자 확인 필요) — 없어도 요약·발견 사항은 저장됨
 - [x] 이상 징후 오탐 3종 수정·운영 배포(2026-12-06, `e68c362`, 버전 `2184ca19`) — 08:20 KST 점검에서 장애 #51 자동 해결 확인
-- [ ] 청약 장애 #52(12-06 06:55 카카오 발송 실패) 자동 해결 확인 — 백업 실행(07:07·07:37·08:07)이 재발송하면 닫힘. 오전 중 카톡이 없으면 Actions 로그 확인 후 재실행. **2026-12-08부터 청약은 카톡을 직접 보내지 않으므로(digest 모드) 이 유형의 실패는 더 생기지 않는다. 남아 있으면 다음 성공 실행 후 수동 해결**
-- [ ] 아침 브리핑 허브(MorningBrief) 운영 등록: GitHub 토큰 저장소 추가 → Worker 배포 → 프로젝트 등록 → 연결 테스트(위 남은 작업 0-1, 사용자 승인 필요)
+- [x] 청약 장애 #52(12-06 06:55 카카오 발송 실패) 자동 해결 확인 — 백업 실행(07:07·07:37·08:07)이 재발송하면 닫힘. 오전 중 카톡이 없으면 Actions 로그 확인 후 재실행. **2026-12-08부터 청약은 카톡을 직접 보내지 않으므로(digest 모드) 이 유형의 실패는 더 생기지 않는다. 남아 있으면 다음 성공 실행 후 수동 해결** — 2026-12-08 확인: 열린 장애 목록에 없음(해결됨)
+- [x] 아침 브리핑 허브(MorningBrief) 운영 등록(2026-12-08): 토큰 저장소 추가 → Worker 배포(`78de85d7`) → 프로젝트 ID 15 연결 테스트 정상
+- [ ] MorningBrief 첫 정시 판정(2026-12-09 07:12 실행) 확인
 
 ## 작업 내역
 
@@ -468,6 +469,12 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - `shared/presets.ts`: 4개 서비스 설명·힌트의 “카카오 발송/브리핑”을 “digest 기록(카톡은 아침 브리핑 허브가 1건)”으로, 시각을 Worker 시작 시각(JARVIS 06:54·청약/고정비 06:55·CHIPLY 06:56)으로, 이벤트를 `any`(주 실행이 `workflow_dispatch`)로 정정. MorningBrief 허브 프리셋 `morningbrief` 추가(daily.yml, 07:12, 유예 150분, 우선순위 높음)
 - 문서: `docs/GITHUB_SETUP.md` 브리핑 cron·통합 설명, `docs/KAKAO_SETUP.md` 앱 공유 예시, README 소개·남은 작업, `package.json` 설명의 HQ 보고서 시각(07:00 → 08:00, 실제 값과 일치)
 - 바꾸지 않은 것: HQ 판정 로직(Actions 실행 결과 기준, 이벤트로 거르지 않음)·HQ 자체 08:00 보고서·D1·migration. HQ는 서비스의 `state` 브랜치·run_state·digest를 읽지 않아 새 필드(`mode`·`completed`) 대응은 필요 없다(`state` 브랜치는 하루발견 `history.json`만 읽음)
-- 운영 반영 전(push·배포·토큰 저장소 추가·D1 등록은 사용자 승인 후)
+- 푸시: `795ca0a`·`a750ddb` → origin main, CI(run 47983982024) 성공(타입·lint·vitest 200·빌드·Worker 드라이런)
+- 운영 반영(사용자 승인):
+  - GitHub 토큰 “AI Automation HQ” 저장소 목록에 MorningBrief 추가(11 → 12개, 권한·만료일·토큰 값 유지, Chrome에서 사용자 sudo 재인증 후)
+  - `npm run deploy`: migration 적용할 것 없음, Worker 버전 `78de85d7`, `/api/health` 200. 배포 빌드에는 같은 시각 다른 세션이 커밋한 `2ac5d56`(프로젝트별 아이콘 UI)이 함께 들어감 — 해당 커밋 포함 상태로 lint·타입·vitest 200개 통과 확인
+  - 프로젝트 ID 15 `morningbrief`는 이미 등록돼 있어(설정이 프리셋과 같음) 연결 테스트만 실행 → 연결 정상, 실행 7건 성공 수집. 상태 ‘확인 불가’는 다음 스케줄러 판정에서 갱신
+  - 대시보드 프로젝트 수정으로 기존 4개 기대 시각·설명 변경: CHIPLY 07:07 → 06:56, 청약 07:07 → 06:55, 고정비 07:07 → 06:55, JARVIS 06:47 → 06:54(설명은 “digest 기록, 카톡은 아침 브리핑 허브”). 이벤트 설정(`schedule`)은 판정에 쓰이지 않아(이벤트로 거르지 않음) 그대로 둠
+  - 장애 확인: 열린 장애는 하루발견 미시작 반복 1건뿐. 청약 #52·고정비 실행 시간 이상 징후는 해결됨
 - 푸시 전 전수 검사: lint·타입 검사 통과, vitest 200개 통과, Playwright e2e 26개 통과, 앱 빌드·Worker 드라이런 빌드 통과, 로컬 샘플 모드에서 “기존 저장소에서 추가” 목록의 새 문구·MorningBrief 표시 확인
 - e2e 안정화: 전체 병렬 실행 시 첫 로그인 직후 개요가 “불러오는 중”에서 5초를 넘겨 파일마다 첫 테스트 3개가 실패하던 문제(이번 변경과 무관, 두 번 재현) → `tests/e2e/nav.ts` 로그인 대기만 20초로 늘림
