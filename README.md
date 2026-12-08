@@ -469,3 +469,5 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 문서: `docs/GITHUB_SETUP.md` 브리핑 cron·통합 설명, `docs/KAKAO_SETUP.md` 앱 공유 예시, README 소개·남은 작업, `package.json` 설명의 HQ 보고서 시각(07:00 → 08:00, 실제 값과 일치)
 - 바꾸지 않은 것: HQ 판정 로직(Actions 실행 결과 기준, 이벤트로 거르지 않음)·HQ 자체 08:00 보고서·D1·migration. HQ는 서비스의 `state` 브랜치·run_state·digest를 읽지 않아 새 필드(`mode`·`completed`) 대응은 필요 없다(`state` 브랜치는 하루발견 `history.json`만 읽음)
 - 운영 반영 전(push·배포·토큰 저장소 추가·D1 등록은 사용자 승인 후)
+- 푸시 전 전수 검사: lint·타입 검사 통과, vitest 200개 통과, Playwright e2e 26개 통과, 앱 빌드·Worker 드라이런 빌드 통과, 로컬 샘플 모드에서 “기존 저장소에서 추가” 목록의 새 문구·MorningBrief 표시 확인
+- e2e 안정화: 전체 병렬 실행 시 첫 로그인 직후 개요가 “불러오는 중”에서 5초를 넘겨 파일마다 첫 테스트 3개가 실패하던 문제(이번 변경과 무관, 두 번 재현) → `tests/e2e/nav.ts` 로그인 대기만 20초로 늘림
