@@ -21,9 +21,11 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate 
 
 ## 2. 프로젝트 등록
 
-**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, CloudRepo, IssueFlow 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
+**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, MorningBrief, CloudRepo, IssueFlow 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
 
-기존 브리핑 프로젝트는 07:07 + 백업(07:37/08:07/09:07) cron을 쓰므로 유예 시간을 120~150분으로 잡았다.
+기존 브리핑 4개(JARVIS·CHIPLY·SubscriptionRadar·FixedCost)는 Cloudflare Worker(jarvis-/chiply-/cheongyak-/fixedcost-dispatch)가 06:54~07:05 KST에 `workflow_dispatch`로 시작하고, GitHub cron(07:07 등)은 백업이다. 그래서 이벤트는 **전체(`any`)**, 기대 시각은 Worker 시작 시각, 유예는 120~150분으로 잡았다.
+
+2026-12-08부터 이 4개는 repo 변수 `DELIVERY_MODE=digest`로 **카톡을 보내지 않고** `state` 브랜치에 대시보드용 요약 `digest/latest.json`(FixedCost는 암호화된 `.enc`)만 기록한다. 카톡은 **아침 브리핑 허브(MorningBrief)** 가 07:12 KST에 4개 digest를 모아 하루 1건(200자 이내) 보내고, 07:20/07:40/08:10 백업 실행은 대시보드만 다시 게시한다. HQ는 Actions 실행 결과로 판정하므로 판정 방식은 그대로이고, 허브는 프리셋 `morningbrief`(07:12, 유예 150분, 우선순위 높음)로 따로 감시한다. HQ는 각 서비스의 `state` 브랜치·digest를 읽지 않는다.
 
 ### 정시 dispatch + schedule 백업 (예: IssueFlow / Threads)
 

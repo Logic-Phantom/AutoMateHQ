@@ -2,7 +2,7 @@
   "name": "ai-automation-hq",
   "version": "0.1.0",
   "private": true,
-  "description": "AI Automation HQ — 여러 GitHub 저장소와 자동화 작업을 감시·운영하고 매일 07:00 KST 카카오톡 보고서를 보내는 개인용 관제 시스템",
+  "description": "AI Automation HQ — 여러 GitHub 저장소와 자동화 작업을 감시·운영하고 매일 08:00 KST 카카오톡 보고서를 보내는 개인용 관제 시스템",
   "type": "module",
   "engines": {
     "node": ">=22.13"
