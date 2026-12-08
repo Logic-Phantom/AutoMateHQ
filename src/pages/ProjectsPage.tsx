@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ProjectIcon } from '@/components/ProjectIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Plus, Wand2 } from 'lucide-react';
@@ -91,8 +92,13 @@ export function ProjectsPage() {
             {filtered.map((p) => (
               <tr key={p.id} className={p.isActive ? '' : 'opacity-60'}>
                 <Td>
-                  <Link to={`/projects/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
-                  <div className="text-xs text-ink-mute">{p.projectKey} · {CATEGORY_LABEL[p.category as ProjectCategory]}</div>
+                  <div className="flex items-center gap-3">
+                    <ProjectIcon projectKey={p.projectKey} category={p.category} name={p.name} size="sm" />
+                    <div className="min-w-0">
+                      <Link to={`/projects/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
+                      <div className="text-xs text-ink-mute">{p.projectKey} · {CATEGORY_LABEL[p.category as ProjectCategory]}</div>
+                    </div>
+                  </div>
                 </Td>
                 <Td>{p.isActive ? <StatusBadge status={p.status} /> : <Badge>비활성</Badge>}</Td>
                 <Td>{healthBy.get(p.id) ? <HealthBadge score={healthBy.get(p.id)!.score} grade={healthBy.get(p.id)!.grade} change={healthBy.get(p.id)!.change} reason={healthBy.get(p.id)!.insufficientReason} /> : <span className="text-xs text-ink-mute">{p.isActive ? (health.isLoading ? '…' : '-') : '-'}</span>}</Td>

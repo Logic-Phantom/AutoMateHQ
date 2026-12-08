@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ArrowRight, ArrowUpRight, BarChart3, Bot, CalendarClock, CircleDot, Clock3, FileText, FolderOpen, GitBranch, LayoutGrid, PlugZap, Radar, ShieldAlert, Table2, TriangleAlert, Zap } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ProjectIcon } from './ProjectIcon';
 import { CATEGORY_LABEL, DAILY_REPORT_TIME_LABEL, RUN_STATUS_LABEL, type ProjectCategory, type RunStatus } from '@shared/constants';
 import type { TaskDto } from '@shared/agent';
 import { errorMessage, get, post } from '@/lib/api';
@@ -818,7 +819,7 @@ export function ProjectOverview({
                       aria-label={`${p.name} 상세 열기`}
                       className="group grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-raised sm:grid-cols-[2rem_minmax(0,1fr)_7rem_auto]"
                     >
-                      <ProjectAvatar name={p.name} />
+                      <ProjectIcon projectKey={byId.get(p.id)?.projectKey} category={p.category} name={p.name} />
                       <span className="min-w-0">
                         <span className="block truncate text-[15px] font-medium text-ink">{p.name}</span>
                         <span className="block truncate text-xs text-ink-mute">{fmtRelative(p.lastRunAt)} 실행</span>
@@ -893,9 +894,12 @@ export function ProjectOverview({
                   aria-label={`${p.name} 상세 열기`}
                   className="group -mx-2 grid w-[calc(100%+1rem)] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 text-left transition-colors hover:bg-raised md:grid-cols-[minmax(0,1.6fr)_6.5rem_6rem_6rem_7rem_8rem_7rem]"
                 >
-                  <span className="min-w-0">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <ProjectIcon projectKey={full?.projectKey} category={p.category} name={p.name} size="sm" />
+                    <span className="min-w-0">
                     <span className="block truncate font-medium text-ink group-hover:underline">{p.name}</span>
                     <span className="block truncate text-xs text-ink-mute" title={p.reason ?? ''}>{p.reason ?? CATEGORY_LABEL[p.category as ProjectCategory] ?? p.category}</span>
+                    </span>
                   </span>
                   <span><StatusBadge status={p.status} /></span>
                   <span className="tabular text-xs text-ink-soft max-md:hidden">{fmtRelative(full?.lastSyncedAt)}</span>
@@ -915,20 +919,6 @@ export function ProjectOverview({
       )}
       {inspector}
     </Panel>
-  );
-}
-
-const AVATAR_COLORS = ['#ef4b4b', '#d946ef', '#16a34a', '#3b82f6', '#f59e0b', '#0ea5e9', '#8b5cf6', '#14b8a6'];
-/** 프로젝트 이니셜 아이콘: 이름에서 색을 고정적으로 고른다(같은 프로젝트는 항상 같은 색) */
-function ProjectAvatar({ name }: { name: string }) {
-  const clean = name.replace(/^\[[^\]]*\]\s*/, '');
-  let h = 0;
-  for (const ch of clean) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const color = AVATAR_COLORS[h % AVATAR_COLORS.length]!;
-  return (
-    <span aria-hidden className="flex size-8 items-center justify-center rounded-[10px] text-[13px] font-bold text-white" style={{ background: color }}>
-      {(clean[0] ?? '?').toUpperCase()}
-    </span>
   );
 }
 
