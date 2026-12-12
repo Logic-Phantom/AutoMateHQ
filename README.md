@@ -74,6 +74,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | 3.0 | ~~3.0-A Agent 운영 반영~~ **완료(2026-12-07)** | 원격 D1 migration 0003 적용 확인(`migrations list --remote`: 적용할 것 없음), 3.2 UI와 함께 `npm run deploy`로 배포(버전 `96bb4688`, 배포 전 D1 북마크 `00000ab9-00000000-0000513a-…`). `/api/health` 200·새 번들 응답 확인. **남은 확인: 운영에서 로그인 → AI 에이전트 메뉴 → “오늘 전체 프로젝트 상태를 확인해 줘” 실행(사용자)** |
 | 0-1 | ~~아침 브리핑 허브(MorningBrief) 감시 등록~~ **완료(2026-12-08)** | 토큰 저장소 추가(11 → 12개) → Worker 배포(버전 `78de85d7`) → 운영 프로젝트 ID 15(07:12, 유예 150분, 높음) 연결 테스트 정상(비공개·워크플로 active·실행 7건 성공 수집). 기존 4개 기대 시각도 Worker 시작 시각(JARVIS 06:54·청약/고정비 06:55·CHIPLY 06:56)으로 변경. **남은 확인: 2026-12-09 아침 첫 정시 판정(허브 07:12 실행이 ‘정상’으로 잡히는지)** |
 | 0 | **JARVIS 예약 실행 확인** | 2026-11-19 확인: 판정은 ‘정상’이지만 06:47·07:07·07:37 예약 실행이 하나도 시작되지 않았고, 10:07 수동 실행만 성공했다. JARVIS에 백업 cron 08:23·10:43이 추가됐으므로(`8145082`) 2026-11-20 아침 `schedule` 실행이 수집되는지 확인. Claude Routine 저장소 추가·첫 AUDIT 완료(비공개 저장소 접근·결과 회신 정상) |
+| 0-2 | **아침 브리핑 자동 실행 확인(2026-12-13)** | 12-11·12 아침 카톡 미수신 원인(Worker `morning-dispatch` 토큰 누락)을 고쳤다. 12-13 아침 06:50 4개 서비스·07:02 MorningBrief `workflow_dispatch` 실행이 HQ에 수집되는지, GitHub 토큰 `morning-dispatch`가 ‘Last used’로 바뀌는지 확인. 아래 2026-12-12 작업 내역 참고 |
 | 1 | ~~DevVibe Heartbeat 연결~~ → **완료(커밋 감시로 대체)** | 루틴이 매일 `[자동 갱신]` 커밋을 남기므로 HQ가 커밋으로 감시. 루틴 수정·secret 불필요(docs/GITHUB_SETUP.md “저장소 커밋 감시”) |
 | 2 | ~~Routine 결과 회신 허용~~ **완료(2026-11-16)** | 루틴이 쓰는 claude.ai 클라우드 환경 `Default`의 네트워크 허용 도메인에 `automatehq.dlacoaud96.workers.dev` 추가(제한됨 모드 유지, 이 도메인 1개만). 다음 AUDIT 호출부터 HQ 콜백이 도착해 대시보드에 결과가 ‘완료’로 표시되는지 확인 필요. `Default` 환경은 다른 루틴(StrangeRecords·DevVibe·FactBokAI)도 쓰므로 이 도메인만 추가했다 |
 | 2-1 | **기술 블로그 멈춘 run 취소** | 2026-11-19 확인: run 43744493969가 아직 queued다. 이후 배포 7회 성공·사이트 200이라 서비스 영향은 없고, GitHub Actions 화면에서 취소하면 정리된다. 당시 AUDIT 결과: run 43744493969 deploy 잡이 `actions/deploy-pages` ID 토큰 요청 시간 초과(일시적 외부 오류, 직전 7회 성공). 2026-11-16 12:44 HQ에서 실패 job 재실행 요청 → GitHub 201 수락, **12:55까지 GitHub 대기열(queued)**. 끝나면 HQ가 다음 동기화에서 반영한다. 계속 queued면 GitHub Actions 화면에서 확인·취소 후 다시 실행. 사이트는 이전 버전으로 정상 응답(200) |
@@ -478,3 +479,12 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
   - 장애 확인: 열린 장애는 하루발견 미시작 반복 1건뿐. 청약 #52·고정비 실행 시간 이상 징후는 해결됨
 - 푸시 전 전수 검사: lint·타입 검사 통과, vitest 200개 통과, Playwright e2e 26개 통과, 앱 빌드·Worker 드라이런 빌드 통과, 로컬 샘플 모드에서 “기존 저장소에서 추가” 목록의 새 문구·MorningBrief 표시 확인
 - e2e 안정화: 전체 병렬 실행 시 첫 로그인 직후 개요가 “불러오는 중”에서 5초를 넘겨 파일마다 첫 테스트 3개가 실패하던 문제(이번 변경과 무관, 두 번 재현) → `tests/e2e/nav.ts` 로그인 대기만 20초로 늘림
+
+### 2026-12-12 (아침 브리핑 미수신 조치)
+- 증상: 12-11·12-12 아침 ‘아침 브리핑’ 카톡이 오지 않음. HQ의 MorningBrief(`Logic-Phantom/MorningBrief`, ID 15, 07:12·유예 150분)와 칩플리·청약·고정비는 ‘주의(예정 실행 기록 없음)’, 08:00 보고서는 유예 시간 안이라 ‘14개 모두 정상’으로 나감
+- 구조(MorningBrief ROLLOUT 3단계 진행 중): 자비스·칩플리·청약·고정비는 Variables `DELIVERY_MODE=digest`라 개별 카톡을 보내지 않고, 허브 MorningBrief가 카톡 1건을 보낸다. 정시 실행은 Cloudflare Worker `morning-dispatch`(06:50 4개 서비스 · 07:02 허브)가 `workflow_dispatch`로 건다
+- 원인: 12-10 09:08 KST에 `morning-dispatch`를 배포(이때 `chiply-dispatch` 삭제)했지만 Worker Secret `GITHUB_TOKEN`이 비어 있어 dispatch가 매번 인증 실패. 백업인 GitHub `schedule`(07:12~08:10)은 8~13시간 늦게 시작돼 10시 이후 실행은 카톡을 생략하므로 그날 카톡이 아예 없었다. 자비스는 기존 `jarvis-dispatch`(06:54)로만 돌았다
+- 오늘 조치: 칩플리·청약·고정비 `daily.yml` 수동 실행(성공) → MorningBrief 수동 실행. 첫 시도는 카카오 토큰 갱신 `ConnectTimeout`으로 실패, 재실행에서 발송 성공(자비스·고정비·청약 ok, 칩플리 partial, 122자)
+- 재발 방지: fine-grained 토큰 `morning-dispatch` 새로 발급(5개 저장소 JARVIS·CHIPLY·SubscriptionRadar·FixedCost·MorningBrief, Actions RW + Metadata R, 만료 없음) → `npx wrangler secret put GITHUB_TOKEN --name morning-dispatch`로 등록, `wrangler secret list`에서 확인. 토큰 값은 사용자가 직접 붙여 넣음
+- 남은 확인: 12-13 아침 자동 실행(위 남은 작업 0-1). 이후 ROLLOUT대로 `jarvis-dispatch`·`fixedcost-dispatch`·`cheongyak-dispatch` 정리 검토(12-12 06:55엔 고정비·청약 dispatch도 없었음)
+- HQ 개선 여지: 허브가 안 돌아도 08:00 보고서 시점엔 유예 안이라 ‘정상’으로 나가고, 이후 ‘주의’는 카톡 알림이 없다. 브리핑처럼 매일 받는 결과물은 미실행을 더 빨리 알릴 방법이 필요
