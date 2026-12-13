@@ -488,3 +488,10 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 재발 방지: fine-grained 토큰 `morning-dispatch` 새로 발급(5개 저장소 JARVIS·CHIPLY·SubscriptionRadar·FixedCost·MorningBrief, Actions RW + Metadata R, 만료 없음) → `npx wrangler secret put GITHUB_TOKEN --name morning-dispatch`로 등록, `wrangler secret list`에서 확인. 토큰 값은 사용자가 직접 붙여 넣음
 - 남은 확인: 12-13 아침 자동 실행(위 남은 작업 0-1). 이후 ROLLOUT대로 `jarvis-dispatch`·`fixedcost-dispatch`·`cheongyak-dispatch` 정리 검토(12-12 06:55엔 고정비·청약 dispatch도 없었음)
 - HQ 개선 여지: 허브가 안 돌아도 08:00 보고서 시점엔 유예 안이라 ‘정상’으로 나가고, 이후 ‘주의’는 카톡 알림이 없다. 브리핑처럼 매일 받는 결과물은 미실행을 더 빨리 알릴 방법이 필요
+
+### 2026-12-13 (IssueFlow 게시 누락 조치)
+- 증상: IssueFlow(`Logic-Phantom/IssueFlow-`, ID 13) `daily` 실행 3건(03:53 schedule · 07:02 dispatch · 11:17 schedule)이 모두 실패(종료 코드 3 = REVIEW_REQUIRED). 12-13 Threads 글이 올라가지 않음. HQ는 실패로 정상 감지
+- 원인: 03:53 실행(12-12 19:40 schedule이 8시간 늦게 도착)에서 Gemini가 비유만으로 된 제목("다 같이 달리고 있는데, 왜 나만 제자리일까")을 써서 품질 검사 ‘제목-본문 일치’ 실패(2-gram 겹침 0.06 < 0.15, 정책 검사는 통과). IssueFlow는 검수 보류가 하나라도 있으면 그날 다시 만들지 않아 07:02·11:17 실행도 같은 이유로 멈춤. 로그는 Chrome(GitHub 로그인)에서 확인
+- 조치(IssueFlow `e5368a7`, 검사 기준은 그대로): ① 작성 프롬프트에 ‘제목 핵심 단어를 본문에 다시 쓰기’ 규칙 ② 품질만 떨어진 Gemini 초안은 실패 사유를 담아 같은 실행에서 최대 2회 재작성 ③ 품질 사유로만 보류된 날은 다음 실행에서 새 콘텐츠를 1회 생성(정책 위반 보류는 계속 사람 확인). 테스트 5개 추가, IssueFlow README 작업 내역 기록
+- 수동 실행(run 49063612938)으로 보류 콘텐츠를 새로 만들어 12:53 KST 게시 성공(media `18021631598967612`). 새 재생성 경로 실동작 확인
+- HQ 쪽 변경 없음(프리셋·판정 로직 그대로)
