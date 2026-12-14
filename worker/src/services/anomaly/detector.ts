@@ -107,6 +107,12 @@ export const DURATION_CRITICAL_DELTA_SECONDS = 600;
 export const FAILURE_RECOVERY_SUCCESSES = 2;
 /** 반복 누락은 ‘지금’의 문제일 때만 알린다. 마지막 누락이 이보다 오래됐으면(이후 계속 정상) 올리지 않는다 */
 export const MISS_RECENCY_DAYS = 7;
+/**
+ * 누락 뒤 가장 최근 예정 회차가 이만큼 연달아 제시간에 시작했으면 복구로 보고 반복 누락을 올리지 않는다.
+ * 2026-12-14 MorningBrief: GitHub cron 지연(8~12시간)으로 3회 누락 → morning-dispatch Worker로 해결해 2회 연속 정시 실행했는데,
+ * 표본이 5회가 되는 순간 ‘5회 중 3회 누락(심각)’이 새로 열렸다(실패 반복의 FAILURE_RECOVERY_SUCCESSES와 같은 기준).
+ */
+export const MISS_RECOVERY_ON_TIME = 2;
 /** 기준(이전 회차)이 없을 때 예약 지연은 유예 시간의 이 비율을 넘어야 이상으로 본다(유예 안의 지연은 설계상 허용) */
 export const DELAY_NO_BASELINE_GRACE_RATIO = 0.5;
 /** 동기화가 이보다 오래되면 ‘수집 지연’으로 보고 부재 기반 판정을 하지 않는다 */
@@ -362,7 +368,8 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
   }
   const lastMiss = misses[misses.length - 1];
   const missIsRecent = lastMiss && input.now.getTime() - t(lastMiss.dueAt) <= MISS_RECENCY_DAYS * DAY;
-  if (misses.length >= 2 && missIsRecent) {
+  const recovered = occ.slice(-MISS_RECOVERY_ON_TIME).every((o) => !o.missed);
+  if (misses.length >= 2 && missIsRecent && !recovered) {
     out.push({
       type: 'REPEATED_MISS',
       scope: null,
@@ -612,7 +619,7 @@ export const DETECTION_RULES: Record<AnomalyType, string> = {
   FAILURE_BURST: `완료 실행 ${MIN_COMPLETED_RUNS}회 이상에서 최근 5회 중 3회 이상 실패(주의), 연속 3회 이상 실패(심각)`,
   FAILURE_RATE_SPIKE: '최근 7일 실패율 ≥ 30%이고 8~30일 기준 실패율의 2배+10%p 이상(각 5회 이상)',
   SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐(이전 회차가 없으면 지연 중앙값이 유예의 ${DELAY_NO_BASELINE_GRACE_RATIO * 100}% 이상)`,
-  REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내. 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
+  REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내(그 뒤 최근 ${MISS_RECOVERY_ON_TIME}회가 연달아 제시간에 시작했으면 복구로 봄). 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
   PUBLICATION_GAP: `게시 추적 중인 프로젝트에서 실행 성공 후 ${PUBLICATION_GAP_HOURS}시간 넘게 게시 보고 없음`,
   PUBLICATION_STUCK: `게시 단계가 ${PUBLICATION_STUCK_HOURS}시간(심각: ${PUBLICATION_STUCK_CRITICAL_HOURS}시간) 넘게 미확정`,
   PUBLICATION_NO_URL: '평소 URL을 보고하던 프로젝트의 최근 게시에 URL 없음',

@@ -177,14 +177,14 @@ describe('이상 징후 판정', () => {
     // 07:00 KST = 전날 22:00Z. NOW(03:00Z) 기준 오늘 회차는 0.208일 전
     const at = (d: number) => runAt(d + 5 / 24, 'success', 300);
     const runs = Array.from({ length: 15 }, (_, d) => d)
-      .filter((d) => d !== 2 && d !== 3)
-      .map(at); // 14일 중 2·3일 전 누락
+      .filter((d) => d !== 1 && d !== 3)
+      .map(at); // 14일 중 1·3일 전 누락(최근 2회가 연달아 정시는 아니므로 아직 복구 아님)
     const r = detectAnomalies(input(runs, { schedule }));
     const miss = r.anomalies.find((a) => a.type === 'REPEATED_MISS');
     expect(miss?.severity).toBe('WARNING');
     expect(miss?.current).toBe(2);
     const three = Array.from({ length: 15 }, (_, d) => d)
-      .filter((d) => ![2, 3, 5].includes(d))
+      .filter((d) => ![1, 3, 5].includes(d))
       .map(at);
     expect(
       detectAnomalies(input(three, { schedule })).anomalies.find((a) => a.type === 'REPEATED_MISS')?.severity,
@@ -206,6 +206,35 @@ describe('이상 징후 판정', () => {
       .filter((d) => d !== 12 && d !== 13)
       .map(at);
     expect(detectAnomalies(input(runs, { schedule })).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+  });
+
+  it('예약 누락 반복: 누락 뒤 최근 2회가 연달아 제시간에 시작하면 복구로 보고 올리지 않는다', () => {
+    // 2026-12-14 MorningBrief 실제 패턴: 07:12 예정·유예 150분, 등록 6일째.
+    // GitHub cron이 8~12시간 늦어 2·3·4일 전 누락 → dispatch Worker(07:02) 도입 후 0·1일 전 정시 실행
+    const schedule = {
+      cadence: 'daily',
+      expectedDays: [],
+      intervalHours: null,
+      expectedTimeLocal: '07:12',
+      timezone: 'Asia/Seoul',
+      gracePeriodMinutes: 150,
+    };
+    const due = (d: number) => NOW.getTime() - d * DAY - (3 * 60 - 12) * 60_000; // 07:12 KST = 22:12Z 전날
+    const run = (ms: number) => ({ ...runAt(0, 'success', 50), startedAt: new Date(ms).toISOString() });
+    const runs = [
+      run(due(0) - 10 * 60_000), // 07:02 dispatch
+      run(due(1) - 10 * 60_000),
+      run(due(2) + 9 * 3600_000), // GitHub cron 16:12 — 유예 밖
+      run(due(3) + 12 * 3600_000),
+      run(due(4) + 10 * 3600_000),
+    ];
+    const over = { schedule, createdAt: new Date(NOW.getTime() - 6 * DAY).toISOString() };
+    const occ = scheduleOccurrences(input(runs, over));
+    expect(occ.map((o) => o.missed)).toEqual([true, true, true, false, false]);
+    expect(detectAnomalies(input(runs, over)).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+    // 정시 실행이 한 번뿐이면 아직 복구로 보지 않는다
+    const once = detectAnomalies(input(runs.slice(1), over)); // 오늘 회차 누락
+    expect(once.anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(true);
   });
 
   it('커밋 감시: 변경 없는 날의 하루·이틀 공백은 누락이 아니고, 3회 연속 공백만 센다', () => {
