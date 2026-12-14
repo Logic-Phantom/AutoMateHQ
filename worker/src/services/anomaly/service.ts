@@ -117,6 +117,7 @@ export async function scanAnomalies(db: Db, now: Date, opts: { projectId?: numbe
         lastSyncedAt: ds.project.last_synced_at,
         lastSyncErrorCode: ds.project.last_sync_error_code,
         commitWatch: ds.project.monitoring_mode === 'github_commits',
+        priority: ds.project.priority,
       },
       runs: ds.runs,
       publications: ds.publications,

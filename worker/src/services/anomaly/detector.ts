@@ -60,6 +60,8 @@ export interface DetectorInput {
     lastSyncErrorCode: string | null;
     /** 커밋 감시(변경이 있을 때만 커밋) — 하루 공백은 미실행 근거가 아니다 */
     commitWatch?: boolean;
+    /** high면 최근 회차 연속 누락을 표본이 모이기 전에도 심각(즉시 알림)으로 올린다 */
+    priority?: string;
   };
   /** 최신순, 최근 30일 */
   runs: DetectorRun[];
@@ -113,6 +115,12 @@ export const MISS_RECENCY_DAYS = 7;
  * 표본이 5회가 되는 순간 ‘5회 중 3회 누락(심각)’이 새로 열렸다(실패 반복의 FAILURE_RECOVERY_SUCCESSES와 같은 기준).
  */
 export const MISS_RECOVERY_ON_TIME = 2;
+/**
+ * 중요도 높음 프로젝트는 가장 최근 예정 회차가 이만큼 연속 누락되면 표본 수와 상관없이 심각(장애 등록·카톡 즉시 알림)으로 올린다.
+ * 2026-12-10~12 MorningBrief: 아침 카톡 허브가 3일 연속 누락됐는데 표본(5회)이 모일 때까지 알림이 없었고,
+ * 08:00 보고서는 유예 시간 안이라 ‘정상’으로 나갔다.
+ */
+export const HIGH_PRIORITY_MISS_STREAK = 2;
 /** 기준(이전 회차)이 없을 때 예약 지연은 유예 시간의 이 비율을 넘어야 이상으로 본다(유예 안의 지연은 설계상 허용) */
 export const DELAY_NO_BASELINE_GRACE_RATIO = 0.5;
 /** 동기화가 이보다 오래되면 ‘수집 지연’으로 보고 부재 기반 판정을 하지 않는다 */
@@ -350,7 +358,11 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
   const cfg = input.project.schedule;
   if (!['daily', 'weekdays', 'weekly'].includes(cfg.cadence)) return null;
   const occ = scheduleOccurrences(input);
-  if (occ.length < MIN_SCHEDULE_SAMPLES) return occ.length;
+  // 가장 최근 회차부터 이어진 연속 누락(커밋 감시는 공백이 정상일 수 있어 제외)
+  let streak = 0;
+  if (!input.project.commitWatch) for (let i = occ.length - 1; i >= 0 && occ[i]!.missed; i--) streak++;
+  const urgentStreak = input.project.priority === 'high' && streak >= HIGH_PRIORITY_MISS_STREAK;
+  if (occ.length < MIN_SCHEDULE_SAMPLES && !urgentStreak) return occ.length;
   let misses = occ.filter((o) => o.missed);
   // 커밋 감시: 변경이 없는 날은 커밋이 없다 → N번 연속 공백만 누락으로 센다
   if (input.project.commitWatch) {
@@ -373,8 +385,10 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
     out.push({
       type: 'REPEATED_MISS',
       scope: null,
-      severity: misses.length >= 3 ? 'CRITICAL' : 'WARNING',
-      title: `최근 ${occ.length}회 예정 중 ${misses.length}회 유예 시간(${cfg.gracePeriodMinutes}분) 안에 시작하지 않음 · 예정 ${cfg.expectedTimeLocal}`,
+      severity: misses.length >= 3 || urgentStreak ? 'CRITICAL' : 'WARNING',
+      title: urgentStreak
+        ? `최근 ${streak}회 연속 유예 시간(${cfg.gracePeriodMinutes}분) 안에 시작하지 않음 · 예정 ${cfg.expectedTimeLocal}`
+        : `최근 ${occ.length}회 예정 중 ${misses.length}회 유예 시간(${cfg.gracePeriodMinutes}분) 안에 시작하지 않음 · 예정 ${cfg.expectedTimeLocal}`,
       baseline: occ.length,
       current: misses.length,
       unit: 'missed_occurrences',
@@ -383,6 +397,7 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
         graceMinutes: cfg.gracePeriodMinutes,
         missedDueAt: misses.map((m) => m.dueAt),
         evaluated: occ.length,
+        consecutiveMisses: streak,
       },
       recommendedAction: actionFor(
         'REPEATED_MISS',
@@ -619,7 +634,7 @@ export const DETECTION_RULES: Record<AnomalyType, string> = {
   FAILURE_BURST: `완료 실행 ${MIN_COMPLETED_RUNS}회 이상에서 최근 5회 중 3회 이상 실패(주의), 연속 3회 이상 실패(심각)`,
   FAILURE_RATE_SPIKE: '최근 7일 실패율 ≥ 30%이고 8~30일 기준 실패율의 2배+10%p 이상(각 5회 이상)',
   SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐(이전 회차가 없으면 지연 중앙값이 유예의 ${DELAY_NO_BASELINE_GRACE_RATIO * 100}% 이상)`,
-  REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내(그 뒤 최근 ${MISS_RECOVERY_ON_TIME}회가 연달아 제시간에 시작했으면 복구로 봄). 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
+  REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내(그 뒤 최근 ${MISS_RECOVERY_ON_TIME}회가 연달아 제시간에 시작했으면 복구로 봄). 중요도 높음은 최근 ${HIGH_PRIORITY_MISS_STREAK}회 연속 누락이면 표본이 적어도 심각. 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
   PUBLICATION_GAP: `게시 추적 중인 프로젝트에서 실행 성공 후 ${PUBLICATION_GAP_HOURS}시간 넘게 게시 보고 없음`,
   PUBLICATION_STUCK: `게시 단계가 ${PUBLICATION_STUCK_HOURS}시간(심각: ${PUBLICATION_STUCK_CRITICAL_HOURS}시간) 넘게 미확정`,
   PUBLICATION_NO_URL: '평소 URL을 보고하던 프로젝트의 최근 게시에 URL 없음',

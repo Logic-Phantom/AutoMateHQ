@@ -237,6 +237,36 @@ describe('이상 징후 판정', () => {
     expect(once.anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(true);
   });
 
+  it('중요도 높음은 최근 2회 연속 누락이면 표본이 5회 미만이어도 심각으로 올린다', () => {
+    // 2026-12-10~12 MorningBrief: 등록 직후 dispatch 토큰 누락으로 연속 누락 → 표본 부족으로 3일간 알림 없음
+    const schedule = {
+      cadence: 'daily',
+      expectedDays: [],
+      intervalHours: null,
+      expectedTimeLocal: '07:12',
+      timezone: 'Asia/Seoul',
+      gracePeriodMinutes: 150,
+    };
+    const due = (d: number) => NOW.getTime() - d * DAY - (3 * 60 - 12) * 60_000;
+    const run = (ms: number) => ({ ...runAt(0, 'success', 50), startedAt: new Date(ms).toISOString() });
+    // 판정 회차 3개(2일 전 정시, 1일 전·오늘 누락 — 늦은 cron은 유예 밖)
+    const runs = [run(due(1) + 10 * 3600_000), run(due(2) - 10 * 60_000)];
+    const over = { schedule, createdAt: new Date(NOW.getTime() - 4 * DAY).toISOString() };
+    expect(scheduleOccurrences(input(runs, over)).map((o) => o.missed)).toEqual([false, true, true]);
+    const high = detectAnomalies(input(runs, { ...over, priority: 'high' })).anomalies.find(
+      (a) => a.type === 'REPEATED_MISS',
+    );
+    expect(high?.severity).toBe('CRITICAL');
+    expect(high?.title).toContain('2회 연속');
+    // 보통 중요도는 기존대로 표본(5회)이 모일 때까지 판정하지 않는다
+    expect(detectAnomalies(input(runs, over)).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+    // 높음이라도 최근 1회만 누락이면 올리지 않는다(하루 늦은 cron 등)
+    const one = [run(due(1) - 10 * 60_000), ...runs]; // 1일 전 정시로 바꿈
+    expect(
+      detectAnomalies(input(one, { ...over, priority: 'high' })).anomalies.some((a) => a.type === 'REPEATED_MISS'),
+    ).toBe(false);
+  });
+
   it('커밋 감시: 변경 없는 날의 하루·이틀 공백은 누락이 아니고, 3회 연속 공백만 센다', () => {
     const schedule = {
       cadence: 'daily',
