@@ -28,6 +28,8 @@ export interface Env {
   GITHUB_WEBHOOK_SECRET?: string;
   KAKAO_REST_API_KEY?: string;
   KAKAO_CLIENT_SECRET?: string;
+  /** 랭(Rang) Worker 와 공유하는 비밀. 읽기 전용 스냅샷(/api/v1/rang/snapshot) 확인용. 없으면 그 경로는 404. */
+  RANG_LINK_SECRET?: string;
 }
 
 /** 테스트에서 외부 HTTP 호출을 바꿔 끼울 수 있게 fetch를 주입한다. */
