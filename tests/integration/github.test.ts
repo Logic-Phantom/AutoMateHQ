@@ -233,10 +233,10 @@ describe('저장소 커밋 감시(github_commits)', () => {
     expect((dto.project ?? dto).commitFilter).toBe('[자동 갱신]');
   });
 
-  it('예정 시각+유예 안에 커밋이 없으면 정상으로 보지 않는다', async () => {
-    // 11-14에 등록(기준선 수집 기간 이후), 11-18 12:00 KST: 11-17·11-18 09:00 회차 커밋이 없음(마지막 커밋 11-16)
+  it('예정 회차 7번 연속 커밋이 없으면 정상으로 보지 않는다', async () => {
+    // 11-14에 등록(기준선 수집 기간 이후), 11-23 12:00 KST: 11-17~11-23 09:00 회차 7번 커밋이 없음(마지막 커밋 11-16)
     const { h, id } = await setup(new Date('2026-11-14T00:00:00Z'));
-    h.clock.now = new Date('2026-11-18T03:00:00Z');
+    h.clock.now = new Date('2026-11-23T03:00:00Z');
     await h.request('POST', `/api/projects/${id}/sync`);
     const { evaluateAll } = await import('../../worker/src/services/monitoring/evaluate');
     const r = await evaluateAll(h.db, h.deps.now());

@@ -63,8 +63,10 @@ export function lastDueOccurrences(cfg: ScheduleConfig, now: Date, lastRunStarte
 /**
  * 커밋 감시 프로젝트는 루틴이 “바뀐 것이 있을 때만” 커밋한다(예: DevVibe 자동 갱신).
  * 하루 커밋이 없는 것은 정상일 수 있으므로, 예정 회차가 이만큼 연속으로 비었을 때만 미실행으로 본다.
+ * 2026-12-16: DevVibe 루틴이 12-13~15 사흘 연속 ‘변경 없음’으로 정상 종료했는데 3회 기준에 걸려 심각 오탐.
+ * 변경 없는 날이 며칠씩 이어지는 것이 흔하므로 1주(7회)로 늘린다 — 루틴이 정말 멈췄다면 1주 안에 잡힌다.
  */
-export const COMMIT_WATCH_MISS_STREAK = 3;
+export const COMMIT_WATCH_MISS_STREAK = 7;
 
 /** 지금 이후 첫 예정 실행 시각(“다음 예정 작업” 표시용). */
 export function nextOccurrence(cfg: ScheduleConfig, now: Date, lastRunStartedAt: Date | null): Date | null {

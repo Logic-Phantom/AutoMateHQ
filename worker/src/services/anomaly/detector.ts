@@ -388,7 +388,8 @@ function scheduleAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number
     out.push({
       type: 'REPEATED_MISS',
       scope: null,
-      severity: misses.length >= 3 || urgentStreak ? 'CRITICAL' : 'WARNING',
+      // 커밋 감시는 ‘커밋 없음’만 근거라(정상 종료와 구분 불가) 심각까지 올리지 않는다
+      severity: !input.project.commitWatch && (misses.length >= 3 || urgentStreak) ? 'CRITICAL' : 'WARNING',
       title: urgentStreak
         ? `최근 ${streak}회 연속 유예 시간(${cfg.gracePeriodMinutes}분) 안에 시작하지 않음 · 예정 ${cfg.expectedTimeLocal}`
         : `최근 ${occ.length}회 예정 중 ${misses.length}회 유예 시간(${cfg.gracePeriodMinutes}분) 안에 시작하지 않음 · 예정 ${cfg.expectedTimeLocal}`,

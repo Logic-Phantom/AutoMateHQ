@@ -267,7 +267,7 @@ describe('이상 징후 판정', () => {
     ).toBe(false);
   });
 
-  it('커밋 감시: 변경 없는 날의 하루·이틀 공백은 누락이 아니고, 3회 연속 공백만 센다', () => {
+  it('커밋 감시: 변경 없는 날의 공백(사흘 연속 포함)은 누락이 아니고, 7회 연속 공백만 주의로 센다', () => {
     const schedule = {
       cadence: 'daily',
       expectedDays: [],
@@ -286,12 +286,18 @@ describe('이상 징후 판정', () => {
     expect(detectAnomalies(input(devvibe, watch)).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
     // 같은 데이터라도 Actions 감시였다면 누락으로 본다(기존 동작 유지)
     expect(detectAnomalies(input(devvibe, { schedule })).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(true);
-    // 루틴이 멈춤: 1~4일 전 연속 공백 → 4회 누락
+    // DevVibe 2026-12-13~15: 1~3일 전 사흘 연속 ‘변경 없음’ → 누락 아님
+    const quiet = Array.from({ length: 15 }, (_, d) => d)
+      .filter((d) => d === 0 || d > 3)
+      .map(commit);
+    expect(detectAnomalies(input(quiet, watch)).anomalies.some((a) => a.type === 'REPEATED_MISS')).toBe(false);
+    // 루틴이 멈춤: 1~8일 전 연속 공백 → 8회 누락, 커밋 없음만 근거라 주의까지
     const dead = Array.from({ length: 15 }, (_, d) => d)
-      .filter((d) => d === 0 || d > 4)
+      .filter((d) => d === 0 || d > 8)
       .map(commit);
     const miss = detectAnomalies(input(dead, watch)).anomalies.find((a) => a.type === 'REPEATED_MISS');
-    expect(miss?.current).toBe(4);
+    expect(miss?.current).toBe(8);
+    expect(miss?.severity).toBe('WARNING');
   });
 
   it('예약 지연: 이전 회차 기준이 없으면 유예 안의 지연(유예 50% 미만)은 이상으로 보지 않는다', () => {
