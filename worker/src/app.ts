@@ -7,6 +7,7 @@ import { redact } from './security/redact';
 import type { AppVars } from './security/session';
 import { adminRoutes } from './routes/admin';
 import { publicRoutes } from './routes/public';
+import { rangRoutes } from './routes/rang';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -32,6 +33,8 @@ export function createApp(deps: AppDeps = defaultDeps) {
   // CORS: 같은 origin만 쓰므로 교차 출처 사전 요청은 허용 목록에 있을 때만 응답한다.
   app.options('/api/*', (c) => c.body(null, 204));
 
+  // 랭 스냅샷은 세션이 아닌 공유 비밀로 확인하므로 관리자 라우트(세션 검사)보다 앞에 둔다
+  app.route('/', rangRoutes());
   app.route('/', publicRoutes(deps));
   app.route('/', adminRoutes(deps));
 
