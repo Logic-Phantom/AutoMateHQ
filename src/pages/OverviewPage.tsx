@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { BarChart3, Bot, CalendarClock, FolderGit2, HeartPulse, Play, RotateCw, Settings, ShieldAlert, Zap } from 'lucide-react';
@@ -10,6 +11,7 @@ import {
   ActivityTimeline,
   DurationTrend,
   ExecutionTrend,
+  FocusChip,
   HealthChange,
   NextOperations,
   NextTaskCard,
@@ -19,6 +21,7 @@ import {
   ProjectOverview,
   StatusDonut,
   buildFeed,
+  scopedDaily,
   hourlyFromRuns,
   type Period,
   type StatsDto,
@@ -37,6 +40,16 @@ export function OverviewPage() {
     setParams(next, { replace: true });
   };
   const days = period === '24h' ? 14 : PERIOD_DAYS[period];
+  // 크로스 필터: 프로젝트별 실행 현황에서 고른 프로젝트로 추이·모자이크·실행 시간을 함께 좁힌다(URL에 남겨 공유·새로고침 유지)
+  const focusId = Number(params.get('project')) || null;
+  const setFocus = (id: number | null) => {
+    const next = new URLSearchParams(params);
+    if (id === null) next.delete('project');
+    else next.set('project', String(id));
+    setParams(next, { replace: true });
+  };
+  // 크로스헤어: 실행 추이와 모자이크가 같은 날짜를 함께 가리킨다
+  const [hoverDay, setHoverDay] = useState<string | null>(null);
 
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => get<OverviewDto>('/api/overview'), refetchInterval: 60_000 });
   // 기간 전환 시에만 해당 기간을 요청(서버 지원 범위 7~30일). 같은 기간은 캐시를 다시 쓴다.
@@ -53,6 +66,9 @@ export function OverviewPage() {
   const d = overview.data!;
   const waiting = (tasks.data ?? []).filter((t) => t.status === 'WAITING_APPROVAL').length;
   const feed = buildFeed(d, timeline.data, ops.data, tasks.data);
+  const focusName = focusId === null ? null : (stats.data?.projects.find((p) => p.id === focusId)?.name ?? d.projects.find((p) => p.id === focusId)?.name ?? `#${focusId}`);
+  const scoped = scopedDaily(stats.data, focusId);
+  const scopedRecent = focusId === null ? recent.data : recent.data?.filter((r) => r.projectId === focusId);
   const failRate = d.kpi.runs24h ? (d.kpi.failures24h / d.kpi.runs24h) * 100 : null;
   const refresh = () => void Promise.all([overview.refetch(), stats.refetch(), timeline.refetch(), ops.refetch(), tasks.refetch(), recent.refetch()]);
 
@@ -90,8 +106,13 @@ export function OverviewPage() {
           className="lg:col-span-2 xl:col-span-1"
           period={period}
           onPeriod={setPeriod}
-          daily={stats.data?.daily}
-          hourly={recent.data ? hourlyFromRuns(recent.data) : undefined}
+          daily={scoped.daily}
+          prevDaily={scoped.prevDaily}
+          hourly={scopedRecent ? hourlyFromRuns(scopedRecent) : undefined}
+          focusName={focusName}
+          onClearFocus={() => setFocus(null)}
+          hoverDay={hoverDay}
+          onHoverDay={setHoverDay}
           loading={period === '24h' ? recent.isLoading : stats.isLoading}
           error={period === '24h' ? recent.error : stats.error}
         />
@@ -113,13 +134,14 @@ export function OverviewPage() {
             <h2 id="deep-dive" className="text-2xl font-bold tracking-tight">
               상세 분석 <span className="text-headline">· 어디서 문제가 생기나</span>
             </h2>
-            <p className="mt-1 text-sm text-ink-mute">칸을 드래그해 구간을 고르면 해당 기간 실행 이력으로 이동합니다.</p>
+            <p className="mt-1 text-sm text-ink-mute">프로젝트 막대를 누르면 화면 전체가 그 프로젝트로 좁혀지고, 모자이크 칸을 드래그하면 그 구간의 실행 이력으로 이동합니다.</p>
           </div>
+          {focusName && <FocusChip name={focusName} onClear={() => setFocus(null)} />}
         </div>
-        <OpsMosaic stats={stats.data} loading={stats.isLoading} />
+        <OpsMosaic stats={stats.data} loading={stats.isLoading} focusId={focusId} hoverDay={hoverDay} onHoverDay={setHoverDay} />
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
-          <ProjectBreakdown stats={stats.data} days={days} />
-          <DurationTrend runs={recent.data} loading={recent.isLoading} />
+          <ProjectBreakdown stats={stats.data} days={days} focusId={focusId} onFocus={setFocus} />
+          <DurationTrend runs={recent.data} loading={recent.isLoading} projectId={focusId} />
           <HealthChange ops={ops.data} />
           <NextOperations overview={d} tasks={tasks.data} ops={ops.data} />
         </div>

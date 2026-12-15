@@ -1,0 +1,78 @@
+/**
+ * 이상 징후 판정 기준 중 화면에서도 쓰는 부분(서버 판정기와 대시보드 왓이프 시뮬레이터가 같은 규칙을 쓴다).
+ * 기준값을 바꾸면 서버 판정과 대시보드의 '현재 기준' 표시가 함께 바뀐다.
+ */
+
+/** 실행 시간 판정에 필요한 이전 표본 수 */
+export const MIN_DURATION_SAMPLES = 5;
+/** 이전 표본 중앙값의 이 배수 이상이면 실행 시간 급증(주의) */
+export const DURATION_SPIKE_RATIO = 2;
+/** 이 배수 이상이고 절대 증가량도 크면 심각 */
+export const DURATION_CRITICAL_RATIO = 4;
+/** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
+export const MIN_DURATION_DELTA_SECONDS = 120;
+
+export interface DurationSpikeRule {
+  ratio: number;
+  minDeltaSeconds: number;
+  minSamples: number;
+}
+
+export const DEFAULT_DURATION_SPIKE_RULE: DurationSpikeRule = {
+  ratio: DURATION_SPIKE_RATIO,
+  minDeltaSeconds: MIN_DURATION_DELTA_SECONDS,
+  minSamples: MIN_DURATION_SAMPLES,
+};
+
+function sorted(values: number[]) {
+  return [...values].sort((a, b) => a - b);
+}
+
+export function medianOf(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = sorted(values);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+/** 최근접 순위 방식 분위수(p: 0~1) */
+export function percentileOf(values: number[], p: number): number | null {
+  if (values.length === 0) return null;
+  const s = sorted(values);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil(p * s.length) - 1))]!;
+}
+
+/**
+ * 실행 시간 급증 규칙: 이전 표본 중앙값의 ratio배 이상 + 중앙값보다 minDeltaSeconds 이상 길고 + 이전 P95 초과.
+ * 표본이 minSamples보다 적거나 중앙값이 0이면 판정하지 않는다(null).
+ */
+export function durationSpike(prior: number[], current: number, rule: DurationSpikeRule = DEFAULT_DURATION_SPIKE_RULE) {
+  if (prior.length < rule.minSamples) return null;
+  const median = medianOf(prior)!;
+  const p95 = percentileOf(prior, 0.95)!;
+  const ratio = median > 0 ? current / median : 0;
+  const hit = median > 0 && ratio >= rule.ratio && current - median >= rule.minDeltaSeconds && current > p95;
+  return { hit, ratio, median, p95 };
+}
+
+export interface ReplayRun {
+  key: string;
+  startedAt: string;
+  seconds: number;
+}
+
+/**
+ * 과거 실행을 시간순으로 다시 돌려, 각 실행 시점에 규칙을 적용했다면 급증으로 판정됐을지 표시한다(왓이프용 근사).
+ * 서버는 30일 표본을 쓰지만 여기서는 넘겨준 실행만 표본으로 쓴다. 반환: 판정된 실행의 인덱스 집합(입력 순서 기준).
+ */
+export function replayDurationSpikes(runs: ReplayRun[], rule: DurationSpikeRule): Set<number> {
+  const order = runs.map((r, i) => ({ r, i })).sort((a, b) => a.r.startedAt.localeCompare(b.r.startedAt));
+  const history = new Map<string, number[]>();
+  const hits = new Set<number>();
+  for (const { r, i } of order) {
+    const prior = history.get(r.key) ?? [];
+    if (durationSpike(prior, r.seconds, rule)?.hit) hits.add(i);
+    history.set(r.key, [...prior, r.seconds]);
+  }
+  return hits;
+}

@@ -124,14 +124,16 @@ export function adminRoutes(deps: AppDeps) {
     const days = Math.min(Math.max(Number(c.req.query('days') ?? 14) || 14, 7), 30);
     const today = localDateString(now, tz);
     const dates = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
-    const since = new Date(now.getTime() - (days + 1) * 86400_000).toISOString();
+    // 기간 비교: 바로 앞 같은 길이의 기간(예: 최근 7일 ↔ 그 전 7일)도 함께 집계한다
+    const prevDates = dates.map((d) => addDays(d, -days));
+    const since = new Date(now.getTime() - (2 * days + 1) * 86400_000).toISOString();
     const rows = await all<{ project_id: number; status: string; started_at: string; duration_seconds: number | null }>(
       c.env.DB,
       `SELECT r.project_id, r.status, r.started_at, r.duration_seconds FROM runs r JOIN projects p ON p.id = r.project_id
        WHERE p.deleted_at IS NULL AND p.is_active = 1 AND r.started_at >= ?`,
       since,
     );
-    const daily = new Map(dates.map((d) => [d, { date: d, success: 0, failure: 0, other: 0 }]));
+    const daily = new Map([...prevDates, ...dates].map((d) => [d, { date: d, success: 0, failure: 0, other: 0 }]));
     const cells = new Map<number, Map<string, { success: number; failure: number; other: number }>>();
     for (const r of rows) {
       const d = localDateString(new Date(r.started_at), tz);
@@ -145,15 +147,19 @@ export function adminRoutes(deps: AppDeps) {
       pm.set(d, cell);
       cells.set(r.project_id, pm);
     }
-    const projects = (await listProjects(c.env.DB, false)).map((p) => ({
-      id: p.id,
-      name: p.name,
-      cells: dates.map((d) => {
-        const v = cells.get(p.id)?.get(d);
+    const cellsOf = (projectId: number, ds: string[]) =>
+      ds.map((d) => {
+        const v = cells.get(projectId)?.get(d);
         return { date: d, success: v?.success ?? 0, failure: v?.failure ?? 0, other: v?.other ?? 0 };
-      }),
-    }));
-    return ok(c, { dates, daily: dates.map((d) => daily.get(d)!), projects });
+      });
+    const active = await listProjects(c.env.DB, false);
+    const projects = active.map((p) => ({ id: p.id, name: p.name, cells: cellsOf(p.id, dates) }));
+    const previous = {
+      dates: prevDates,
+      daily: prevDates.map((d) => daily.get(d)!),
+      projects: active.map((p) => ({ id: p.id, cells: cellsOf(p.id, prevDates) })),
+    };
+    return ok(c, { dates, daily: dates.map((d) => daily.get(d)!), projects, previous });
   });
 
   app.get('/api/overview/timeline', async (c) => {

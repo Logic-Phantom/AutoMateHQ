@@ -7,7 +7,14 @@ import {
   type ScheduleConfig,
 } from '../monitoring/schedule';
 import { LONG_RUNNING_HOURS } from '../monitoring/classifier';
-import { median, percentile, round1 } from './stats';
+import {
+  DURATION_CRITICAL_RATIO,
+  DURATION_SPIKE_RATIO,
+  MIN_DURATION_DELTA_SECONDS,
+  MIN_DURATION_SAMPLES,
+  durationSpike,
+} from '../../../../shared/anomaly-rules';
+import { median, round1 } from './stats';
 
 /**
  * 이상 징후 사전 감지(순수 함수, 규칙 기반).
@@ -94,12 +101,9 @@ export interface BaselineStatus {
 }
 
 export const MIN_COMPLETED_RUNS = 5;
-export const MIN_DURATION_SAMPLES = 5;
 export const MIN_SCHEDULE_SAMPLES = 5;
-export const DURATION_SPIKE_RATIO = 2;
-export const DURATION_CRITICAL_RATIO = 4;
-/** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
-export const MIN_DURATION_DELTA_SECONDS = 120;
+// 실행 시간 급증 기준은 대시보드 왓이프 시뮬레이터와 공유한다(shared/anomaly-rules)
+export { MIN_DURATION_SAMPLES, DURATION_SPIKE_RATIO, DURATION_CRITICAL_RATIO, MIN_DURATION_DELTA_SECONDS };
 /**
  * 심각(장애 등록·즉시 알림)은 절대 증가량도 커야 한다. 백업 cron이 ‘이미 보냄’으로 몇십 초 만에 끝나는 프로젝트는
  * 중앙값이 0분대라 3분짜리 정상 실행도 4배를 넘는다(2026-12-03 청약·고정비 오탐)
@@ -167,15 +171,14 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
     const latest = list[0]!;
     if (now - t(latest.startedAt) > 2 * DAY) continue; // 최근 실행이 아니면 ‘지금’ 이상이 아니다
     const prior = list.slice(1).map((r) => r.dur);
-    if (prior.length < MIN_DURATION_SAMPLES) continue;
-    const med = median(prior)!;
-    const p95 = percentile(prior, 0.95)!;
     const cur = latest.dur;
-    const ratio = med > 0 ? cur / med : 0;
+    const judged = durationSpike(prior, cur);
+    if (!judged) continue;
+    const { median: med, p95, ratio } = judged;
     const scope = workflow.slice(0, 60);
     // 로컬 기기 Heartbeat의 벽시계 소요에는 실행 중 잠자기 시간이 섞일 수 있다 → 심각(장애 등록)으로 올리지 않는다
     const wallClockOnly = latest.sourceType === 'heartbeat' && typeof latest.activeSeconds !== 'number';
-    if (med > 0 && ratio >= DURATION_SPIKE_RATIO && cur - med >= MIN_DURATION_DELTA_SECONDS && cur > p95) {
+    if (judged.hit) {
       out.push({
         type: 'DURATION_SPIKE',
         scope,

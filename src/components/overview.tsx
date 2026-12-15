@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Bot, CalendarClock, CircleDot, Clock3, FileText, FolderOpen, GitBranch, LayoutGrid, PlugZap, Radar, ShieldAlert, Table2, TriangleAlert, Zap } from 'lucide-react';
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Activity, ArrowRight, ArrowUpRight, BarChart3, Bot, CalendarClock, CircleDot, Clock3, FileText, FlaskConical, FolderOpen, GitBranch, LayoutGrid, PlugZap, Radar, ShieldAlert, Table2, TriangleAlert, X, Zap } from 'lucide-react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { DEFAULT_DURATION_SPIKE_RULE, replayDurationSpikes, type DurationSpikeRule } from '@shared/anomaly-rules';
 import { ProjectIcon } from './ProjectIcon';
 import { CATEGORY_LABEL, DAILY_REPORT_TIME_LABEL, RUN_STATUS_LABEL, type ProjectCategory, type RunStatus } from '@shared/constants';
 import type { TaskDto } from '@shared/agent';
@@ -21,8 +22,45 @@ export interface StatsDto {
   dates: string[];
   daily: { date: string; success: number; failure: number; other: number }[];
   projects: { id: number; name: string; cells: StripCell[] }[];
+  /** 바로 앞 같은 길이 기간(기간 비교용). 이전 버전 서버에는 없다 */
+  previous?: { dates: string[]; daily: StatsDto['daily']; projects: { id: number; cells: StripCell[] }[] };
 }
 export type Period = '24h' | '7d' | '14d' | '30d';
+
+/** 차트 간 크로스헤어 동기화 키(같은 날짜 값을 가진 차트끼리 툴팁이 함께 움직인다) */
+export const DAILY_SYNC_ID = 'hq-daily';
+
+/** 크로스 필터: 선택한 프로젝트가 있으면 그 프로젝트의 일별 셀로, 없으면 전체 합계로 */
+export function scopedDaily(stats: StatsDto | undefined, projectId: number | null) {
+  if (!stats) return { daily: undefined, prevDaily: undefined };
+  if (projectId === null) return { daily: stats.daily, prevDaily: stats.previous?.daily };
+  return {
+    daily: stats.projects.find((p) => p.id === projectId)?.cells ?? stats.dates.map((date) => ({ date, success: 0, failure: 0, other: 0 })),
+    prevDaily: stats.previous?.projects.find((p) => p.id === projectId)?.cells,
+  };
+}
+
+const sumRuns = (rows: { success: number; failure: number; other: number }[]) => rows.reduce((s, d) => s + d.success + d.failure + d.other, 0);
+const successRate = (rows: { success: number; failure: number }[]) => {
+  const ok = rows.reduce((s, d) => s + d.success, 0);
+  const fail = rows.reduce((s, d) => s + d.failure, 0);
+  return ok + fail ? (ok / (ok + fail)) * 100 : null;
+};
+
+/** 이전 기간 대비 증감 표시. better: 오를 때 좋은 지표(up)·내릴 때 좋은 지표(down)·좋고 나쁨이 없는 양(neutral, 실행 수 등) */
+export function Delta({ now, prev, unit = '', better = 'up', digits = 0 }: { now: number | null; prev: number | null | undefined; unit?: string; better?: 'up' | 'down' | 'neutral'; digits?: number }) {
+  if (now === null || prev === null || prev === undefined) return null;
+  const diff = now - prev;
+  const shown = Math.abs(diff).toFixed(digits);
+  if (Number(shown) === 0) return <span className="text-xs text-ink-mute">± 0{unit}</span>;
+  const good = (diff > 0) === (better === 'up');
+  return (
+    <span className={cx('text-xs font-medium tabular', better === 'neutral' ? 'text-ink-mute' : good ? 'text-ok-ink' : 'text-fail-ink')}>
+      {diff > 0 ? '▲' : '▼'} {shown}
+      {unit}
+    </span>
+  );
+}
 export const PERIOD_DAYS: Record<Exclude<Period, '24h'>, number> = { '7d': 7, '14d': 14, '30d': 30 };
 const short = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const KST_HOUR = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', hour12: false });
@@ -104,7 +142,21 @@ function cellOpacity(c: StripCell, max: number) {
   return 0.45 + 0.55 * Math.min(1, total / Math.max(1, max));
 }
 
-export function OpsMosaic({ stats, loading }: { stats: StatsDto | undefined; loading: boolean }) {
+export function OpsMosaic({
+  stats,
+  loading,
+  focusId = null,
+  hoverDay = null,
+  onHoverDay,
+}: {
+  stats: StatsDto | undefined;
+  loading: boolean;
+  /** 크로스 필터로 고른 프로젝트(다른 행은 흐리게) */
+  focusId?: number | null;
+  /** 크로스헤어: 다른 차트에서 가리키는 날짜(같은 열을 강조) */
+  hoverDay?: string | null;
+  onHoverDay?: (day: string | null) => void;
+}) {
   const navigate = useNavigate();
   const [sel, setSel] = useState<Sel | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -181,17 +233,20 @@ export function OpsMosaic({ stats, loading }: { stats: StatsDto | undefined; loa
             aria-label="프로젝트별 일자 실행 결과 모자이크. 드래그해서 범위를 선택할 수 있습니다."
             className="inline-grid min-w-full touch-none gap-[3px] select-none"
             style={{ gridTemplateColumns: `minmax(7rem, 11rem) repeat(${dates.length}, minmax(14px, 1fr))` }}
-            onPointerLeave={() => setHover(null)}
+            onPointerLeave={() => {
+              setHover(null);
+              onHoverDay?.(null);
+            }}
           >
             <span />
             {dates.map((d, c) => (
-              <span key={d} className={cx('eyebrow text-center text-[9.5px]', c % 2 === 1 && 'max-sm:invisible')} aria-hidden>
+              <span key={d} className={cx('eyebrow rounded-sm text-center text-[9.5px]', c % 2 === 1 && 'max-sm:invisible', d === hoverDay && 'bg-ink text-surface')} aria-hidden>
                 {c === 0 || c === dates.length - 1 || c % 3 === 0 ? short(d) : ''}
               </span>
             ))}
             {rows.map((p, r) => (
               <div key={p.id} role="row" className="contents">
-                <Link to={`/projects/${p.id}`} role="rowheader" className="truncate pr-2 text-xs leading-[22px] text-ink-soft hover:text-ink">
+                <Link to={`/projects/${p.id}`} role="rowheader" className={cx('truncate pr-2 text-xs leading-[22px] hover:text-ink', p.id === focusId ? 'font-semibold text-ink' : focusId !== null ? 'text-ink-mute' : 'text-ink-soft')}>
                   {p.name}
                 </Link>
                 {p.cells.map((cell, c) => {
@@ -214,6 +269,7 @@ export function OpsMosaic({ stats, loading }: { stats: StatsDto | undefined; loa
                       }}
                       onPointerEnter={() => {
                         setHover({ r, c });
+                        onHoverDay?.(cell.date);
                         if (dragging) setSel((s) => (s ? { ...s, r1: r, c1: c } : s));
                       }}
                       onFocus={() => setHover({ r, c })}
@@ -226,11 +282,12 @@ export function OpsMosaic({ stats, loading }: { stats: StatsDto | undefined; loa
                       className={cx(
                         'h-[22px] rounded-[3px] transition-[transform,box-shadow,opacity] duration-150 hover:z-10 hover:scale-[1.35] focus-visible:z-10',
                         inSel(r, c) && 'ring-2 ring-ink ring-offset-1 ring-offset-surface',
+                        !inSel(r, c) && cell.date === hoverDay && 'ring-1 ring-ink/60',
                         norm && !inSel(r, c) && 'opacity-35',
                       )}
                       style={{
                         background: cellColor(cell),
-                        opacity: norm && !inSel(r, c) ? 0.35 : cellOpacity(cell, max),
+                        opacity: norm && !inSel(r, c) ? 0.35 : focusId !== null && p.id !== focusId ? 0.18 : cellOpacity(cell, max),
                         animation: assembled ? undefined : `hq-piece 700ms var(--ease-out-quint) ${(r * 40 + c * 18) % 600}ms both`,
                         ['--fx' as string]: `${fx}px`,
                         ['--fy' as string]: `${fy}px`,
@@ -335,31 +392,53 @@ export function ExecutionTrend({
   period,
   onPeriod,
   daily,
+  prevDaily,
   hourly,
   loading,
   error,
   className,
+  focusName,
+  onClearFocus,
+  hoverDay = null,
+  onHoverDay,
 }: {
   className?: string;
   period: Period;
   onPeriod: (p: Period) => void;
   daily: StatsDto['daily'] | undefined;
+  /** 바로 앞 같은 길이 기간(기간 비교). 24H에는 없다 */
+  prevDaily?: StatsDto['daily'];
   hourly: ReturnType<typeof hourlyFromRuns> | undefined;
   loading: boolean;
   error: unknown;
+  /** 크로스 필터로 고른 프로젝트 이름(없으면 전체) */
+  focusName?: string | null;
+  onClearFocus?: () => void;
+  /** 크로스헤어: 다른 차트(모자이크)에서 가리키는 날짜 */
+  hoverDay?: string | null;
+  onHoverDay?: (day: string | null) => void;
 }) {
   const navigate = useNavigate();
   const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
   const [table, setTable] = useState(false);
+  const [compare, setCompare] = useState(true);
+  const isDaily = period !== '24h';
+  const prev = isDaily && prevDaily && daily && prevDaily.length === daily.length ? prevDaily : undefined;
   const data = useMemo(
-    () => (period === '24h' ? (hourly ?? []).map((h) => ({ ...h, x: h.label })) : (daily ?? []).map((d) => ({ ...d, x: short(d.date), day: d.date }))),
-    [period, hourly, daily],
+    () =>
+      isDaily
+        ? (daily ?? []).map((d, i) => ({ ...d, x: short(d.date), day: d.date, prevTotal: prev?.[i] ? prev[i].success + prev[i].failure + prev[i].other : undefined, prevDate: prev?.[i]?.date }))
+        : (hourly ?? []).map((h) => ({ ...h, x: h.label, prevTotal: undefined, prevDate: undefined })),
+    [isDaily, hourly, daily, prev],
   );
-  const ok = data.reduce((s, d) => s + d.success, 0);
   const fail = data.reduce((s, d) => s + d.failure, 0);
-  const total = data.reduce((s, d) => s + d.success + d.failure + d.other, 0);
-  const rate = ok + fail ? (ok / (ok + fail)) * 100 : null;
-  const label = period === '24h' ? '최근 24시간' : `최근 ${PERIOD_DAYS[period]}일`;
+  const total = sumRuns(data);
+  const rate = successRate(data);
+  const prevTotal = prev ? sumRuns(prev) : null;
+  const prevRate = prev ? successRate(prev) : null;
+  const prevFail = prev ? prev.reduce((s, d) => s + d.failure, 0) : null;
+  const label = isDaily ? `최근 ${PERIOD_DAYS[period]}일` : '최근 24시간';
+  const showCompare = compare && !!prev;
   const goRuns = (day: string | undefined) => {
     if (!day) return;
     void navigate(`/runs?from=${day}&to=${day}`);
@@ -369,7 +448,12 @@ export function ExecutionTrend({
     <Panel
       className={className}
       icon={<BarChart3 aria-hidden />}
-      title="자동화 실행 추이"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          자동화 실행 추이
+          {focusName && <FocusChip name={focusName} onClear={onClearFocus} />}
+        </span>
+      }
       actions={
         <Segmented
           label="기간"
@@ -387,10 +471,15 @@ export function ExecutionTrend({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="metric text-[48px] leading-none font-bold">{rate === null ? '-' : <Ticker value={rate} decimals={1} suffix={<span className="ml-0.5 text-2xl font-semibold">%</span>} />}</p>
-          <p className="mt-2 text-[15px] text-ink-soft">
-            {label} 성공률 · 실행 <span className="tabular text-ink-soft">{total.toLocaleString('ko-KR')}</span>회 · 실패 <span className="tabular text-fail-ink">{fail}</span>회
+          <p className="flex items-baseline gap-3">
+            <span className="metric text-[48px] leading-none font-bold">{rate === null ? '-' : <Ticker value={rate} decimals={1} suffix={<span className="ml-0.5 text-2xl font-semibold">%</span>} />}</span>
+            {prev && <Delta now={rate} prev={prevRate} unit="%p" digits={1} />}
           </p>
+          <p className="mt-2 text-[15px] text-ink-soft">
+            {label} 성공률 · 실행 <span className="tabular text-ink-soft">{total.toLocaleString('ko-KR')}</span>회 {prev && <Delta now={total} prev={prevTotal} unit="회" better="neutral" />} · 실패{' '}
+            <span className="tabular text-fail-ink">{fail}</span>회 {prev && <Delta now={fail} prev={prevFail} unit="회" better="down" />}
+          </p>
+          {prev && <p className="mt-0.5 text-xs text-ink-mute">증감은 바로 앞 {PERIOD_DAYS[period as Exclude<Period, '24h'>]}일({short(prev[0]!.date)}~{short(prev[prev.length - 1]!.date)}) 대비</p>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {TREND_SERIES.map((s) => {
@@ -415,6 +504,18 @@ export function ExecutionTrend({
               </button>
             );
           })}
+          {prev && (
+            <button
+              type="button"
+              aria-pressed={compare}
+              title="바로 앞 같은 길이 기간의 일별 전체 실행 수를 점선으로 겹쳐 봅니다"
+              onClick={() => setCompare((v) => !v)}
+              className={cx('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors', compare ? 'border-line/80 bg-surface text-ink-soft hover:border-line-strong' : 'border-dashed border-line text-ink-mute line-through')}
+            >
+              <span aria-hidden className="w-3 border-t-2 border-dashed" style={{ borderColor: CHART.inkMute }} />
+              이전 기간
+            </button>
+          )}
           <Button variant="ghost" className="h-7 px-2" aria-pressed={table} onClick={() => setTable((v) => !v)}>
             <Table2 className="size-3.5" aria-hidden /> {table ? '차트' : '표'}
           </Button>
@@ -425,18 +526,19 @@ export function ExecutionTrend({
           <Loading rows={5} />
         ) : error ? (
           <ErrorBox message={errorMessage(error)} />
-        ) : total === 0 ? (
-          <EmptyState title={`${label} 실행 기록이 없습니다.`}>프로젝트를 등록하고 GitHub 토큰을 연결하면 다음 동기화부터 쌓입니다.</EmptyState>
+        ) : total === 0 && !prevTotal ? (
+          <EmptyState title={`${label} 실행 기록이 없습니다.`}>{focusName ? '다른 프로젝트를 고르거나 필터를 해제해 보세요.' : '프로젝트를 등록하고 GitHub 토큰을 연결하면 다음 동기화부터 쌓입니다.'}</EmptyState>
         ) : table ? (
           <div className="thin-scroll max-h-64 overflow-auto">
             <table className="w-full text-sm">
               <caption className="sr-only">{label} 실행 결과 표</caption>
               <thead className="sticky top-0 bg-surface text-xs text-ink-mute">
                 <tr className="border-b border-line">
-                  <th scope="col" className="py-2 text-left font-medium">{period === '24h' ? '시간' : '날짜'}</th>
+                  <th scope="col" className="py-2 text-left font-medium">{isDaily ? '날짜' : '시간'}</th>
                   <th scope="col" className="py-2 text-right font-medium">성공</th>
                   <th scope="col" className="py-2 text-right font-medium">실패</th>
                   <th scope="col" className="py-2 text-right font-medium">기타</th>
+                  {prev && <th scope="col" className="py-2 text-right font-medium">이전 기간</th>}
                   <th scope="col" className="py-2 text-right font-medium" />
                 </tr>
               </thead>
@@ -447,6 +549,7 @@ export function ExecutionTrend({
                     <td className="py-1.5 text-right">{d.success}</td>
                     <td className={cx('py-1.5 text-right', d.failure > 0 && 'text-fail-ink')}>{d.failure}</td>
                     <td className="py-1.5 text-right text-ink-mute">{d.other}</td>
+                    {prev && <td className="py-1.5 text-right text-ink-mute">{d.prevTotal ?? '-'}</td>}
                     <td className="py-1.5 text-right">
                       <button type="button" className="text-xs text-brand-ink hover:underline" onClick={() => goRuns(d.day)}>
                         기록
@@ -460,9 +563,18 @@ export function ExecutionTrend({
         ) : (
           <div className="h-60 cursor-pointer" role="img" aria-label={`${label} 실행 결과. ${data.map((d) => `${d.x} 성공 ${d.success} 실패 ${d.failure}`).join(', ')}`}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
+              <ComposedChart
                 data={data}
                 margin={{ top: 8, right: 4, left: -18, bottom: 0 }}
+                // 일별일 때만 다른 일별 차트(이상 징후 추이)와 크로스헤어를 맞춘다(날짜 값으로 매칭)
+                syncId={isDaily ? DAILY_SYNC_ID : undefined}
+                syncMethod="value"
+                onMouseMove={(s) => {
+                  if (!isDaily || !onHoverDay) return;
+                  const day = s?.activeLabel === undefined ? null : String(s.activeLabel);
+                  if (day !== hoverDay) onHoverDay(day);
+                }}
+                onMouseLeave={() => onHoverDay?.(null)}
                 onClick={(s) => {
                   const idx = s?.activeIndex;
                   const row = typeof idx === 'number' || typeof idx === 'string' ? data[Number(idx)] : undefined;
@@ -478,22 +590,38 @@ export function ExecutionTrend({
                   ))}
                 </defs>
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="x" tickLine={false} axisLine={{ stroke: CHART.axis }} tick={{ fill: CHART.inkMute, fontSize: 11 }} interval="preserveStartEnd" minTickGap={18} />
+                <XAxis
+                  dataKey={isDaily ? 'day' : 'x'}
+                  tickFormatter={isDaily ? (v: string) => short(v) : undefined}
+                  tickLine={false}
+                  axisLine={{ stroke: CHART.axis }}
+                  tick={{ fill: CHART.inkMute, fontSize: 11 }}
+                  interval="preserveStartEnd"
+                  minTickGap={18}
+                />
                 <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: CHART.inkMute, fontSize: 11 }} width={40} />
                 <Tooltip
                   cursor={{ stroke: CHART.inkMute, strokeDasharray: '3 3' }}
-                  content={({ active, payload, label: l }) => (
-                    <ChartTooltip
-                      active={active}
-                      label={
-                        <span>
-                          {String(l ?? '')} <span className="font-normal text-ink-mute">· 클릭하면 실행 이력</span>
-                        </span>
-                      }
-                      rows={(payload ?? []).map((p) => ({ name: String(p.name), value: `${p.value}회`, color: String(p.stroke ?? p.color) }))}
-                    />
-                  )}
+                  content={({ active, payload }) => {
+                    const row = payload?.[0]?.payload as (typeof data)[number] | undefined;
+                    return (
+                      <ChartTooltip
+                        active={active && !!row}
+                        label={
+                          <span>
+                            {row?.x} <span className="font-normal text-ink-mute">· 클릭하면 실행 이력</span>
+                          </span>
+                        }
+                        rows={(payload ?? []).map((p) => ({
+                          name: p.dataKey === 'prevTotal' && row?.prevDate ? `이전 기간(${short(row.prevDate)}) 전체` : String(p.name),
+                          value: `${p.value}회`,
+                          color: String(p.stroke ?? p.color),
+                        }))}
+                      />
+                    );
+                  }}
                 />
+                {isDaily && hoverDay && data.some((d) => d.day === hoverDay) && <ReferenceLine x={hoverDay} stroke={CHART.ink} strokeDasharray="3 3" ifOverflow="hidden" />}
                 {TREND_SERIES.filter((s) => !hidden.has(s.key)).map((s) => (
                   <Area
                     key={s.key}
@@ -508,12 +636,27 @@ export function ExecutionTrend({
                     activeDot={{ r: 6, stroke: CHART.surface, strokeWidth: 3, fill: s.color }}
                   />
                 ))}
-              </AreaChart>
+                {showCompare && <Line type="monotone" dataKey="prevTotal" name="이전 기간 전체" stroke={CHART.inkMute} strokeWidth={1.5} strokeDasharray="5 4" dot={false} activeDot={{ r: 3 }} isAnimationActive={false} />}
+              </ComposedChart>
             </ResponsiveContainer>
           </div>
         )}
       </div>
     </Panel>
+  );
+}
+
+/** 크로스 필터 표시(누르면 해제) */
+export function FocusChip({ name, onClear }: { name: string; onClear?: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-0.5 text-xs font-medium text-surface">
+      필터: {name}
+      {onClear && (
+        <button type="button" onClick={onClear} aria-label={`${name} 필터 해제`} className="-mr-1 rounded-full p-0.5 hover:bg-surface/20">
+          <X className="size-3" aria-hidden />
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -641,7 +784,20 @@ export function NextTaskCard({ projects, todayReport, className }: { projects: O
 // =====================================================================
 // 프로젝트별 실행 현황 · 실행 시간 추이 · 건강 점수 변화
 // =====================================================================
-export function ProjectBreakdown({ stats, days }: { stats: StatsDto | undefined; days: number }) {
+export function ProjectBreakdown({
+  stats,
+  days,
+  focusId = null,
+  onFocus,
+}: {
+  stats: StatsDto | undefined;
+  days: number;
+  /** 크로스 필터: 고른 프로젝트(다른 막대는 흐리게) */
+  focusId?: number | null;
+  /** 막대를 누르면 같은 화면의 다른 차트가 그 프로젝트로 바뀐다(같은 막대를 다시 누르면 해제) */
+  onFocus?: (id: number | null) => void;
+}) {
+  const prevById = new Map((stats?.previous?.projects ?? []).map((p) => [p.id, sumRuns(p.cells)]));
   const data = (stats?.projects ?? [])
     .map((p) => ({
       name: p.name,
@@ -649,66 +805,152 @@ export function ProjectBreakdown({ stats, days }: { stats: StatsDto | undefined;
       success: p.cells.reduce((s, c) => s + c.success, 0),
       failure: p.cells.reduce((s, c) => s + c.failure, 0),
       other: p.cells.reduce((s, c) => s + c.other, 0),
+      prev: prevById.get(p.id),
     }))
     .sort((a, b) => b.success + b.failure + b.other - (a.success + a.failure + a.other))
     .slice(0, 8);
   const navigate = useNavigate();
+  const focused = data.find((d) => d.id === focusId) ?? (focusId !== null ? stats?.projects.find((p) => p.id === focusId) : undefined);
   return (
-    <Panel title="프로젝트별 실행 현황" description={`최근 ${days}일 · 막대를 누르면 해당 프로젝트 실행 이력`}>
+    <Panel
+      title="프로젝트별 실행 현황"
+      description={`최근 ${days}일 · 막대를 누르면 화면의 추이·모자이크·실행 시간이 그 프로젝트로 바뀝니다`}
+    >
       {data.length === 0 ? (
         <EmptyState title="집계할 실행이 없습니다." />
       ) : (
-        <div style={{ height: Math.max(160, data.length * 30) }} role="img" aria-label={`프로젝트별 실행: ${data.map((d) => `${d.name} 성공 ${d.success} 실패 ${d.failure}`).join(', ')}`}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }} barCategoryGap="30%">
-              <XAxis type="number" hide allowDecimals={false} />
-              <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={110} tick={{ fill: CHART.inkSoft, fontSize: 11 }} />
-              <Tooltip cursor={{ fill: CHART.hoverWash }} content={({ active, payload, label }) => <ChartTooltip active={active} label={label} rows={(payload ?? []).map((p) => ({ name: String(p.name), value: `${p.value}회`, color: String(p.color) }))} />} />
-              {(['success', 'failure', 'other'] as const).map((k, i) => (
-                <Bar
-                  key={k}
-                  dataKey={k}
-                  stackId="a"
-                  name={{ success: '성공', failure: '실패', other: '기타' }[k]}
-                  fill={{ success: CHART.good, failure: CHART.critical, other: CHART.neutral }[k]}
-                  radius={i === 2 ? [0, 3, 3, 0] : undefined}
-                  className="cursor-pointer"
-                  onClick={(d) => {
-                    const id = (d.payload as { id?: number } | undefined)?.id;
-                    if (id) void navigate(`/runs?projectId=${id}`);
+        <>
+          {/* 선택 여부와 관계없이 한 줄을 차지해 막대 위치가 움직이지 않게 한다 */}
+          <p className="mb-2 flex h-5 items-center gap-2 text-xs text-ink-mute" aria-live="polite">
+            {focused ? (
+              <>
+                <span className="truncate">
+                  선택: <span className="font-medium text-ink">{focused.name}</span> · 같은 막대를 다시 누르면 해제
+                </span>
+                <Link to={`/runs?projectId=${focusId}`} className="ml-auto flex shrink-0 items-center gap-0.5 text-brand-ink hover:underline">
+                  실행 이력 <ArrowRight className="size-3" aria-hidden />
+                </Link>
+              </>
+            ) : (
+              '전체 프로젝트'
+            )}
+          </p>
+          <div style={{ height: Math.max(160, data.length * 30) }} role="img" aria-label={`프로젝트별 실행: ${data.map((d) => `${d.name} 성공 ${d.success} 실패 ${d.failure}`).join(', ')}`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }} barCategoryGap="30%">
+                <XAxis type="number" hide allowDecimals={false} />
+                <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={110} tick={{ fill: CHART.inkSoft, fontSize: 11 }} />
+                <Tooltip
+                  cursor={{ fill: CHART.hoverWash }}
+                  content={({ active, payload, label }) => {
+                    const row = payload?.[0]?.payload as (typeof data)[number] | undefined;
+                    const now = row ? row.success + row.failure + row.other : 0;
+                    return (
+                      <ChartTooltip
+                        active={active}
+                        label={label}
+                        rows={[
+                          ...(payload ?? []).map((p) => ({ name: String(p.name), value: `${p.value}회`, color: String(p.color) })),
+                          ...(row?.prev !== undefined ? [{ name: `이전 ${days}일 전체`, value: <span>{row.prev}회 <Delta now={now} prev={row.prev} unit="" better="neutral" /></span>, color: CHART.inkMute }] : []),
+                        ]}
+                      />
+                    );
                   }}
-                  isAnimationActive
-                  animationDuration={500}
                 />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+                {(['success', 'failure', 'other'] as const).map((k, i) => (
+                  <Bar
+                    key={k}
+                    dataKey={k}
+                    stackId="a"
+                    name={{ success: '성공', failure: '실패', other: '기타' }[k]}
+                    fill={{ success: CHART.good, failure: CHART.critical, other: CHART.neutral }[k]}
+                    radius={i === 2 ? [0, 3, 3, 0] : undefined}
+                    className="cursor-pointer"
+                    onClick={(d) => {
+                      const id = (d.payload as { id?: number } | undefined)?.id;
+                      if (!id) return;
+                      if (onFocus) onFocus(id === focusId ? null : id);
+                      else void navigate(`/runs?projectId=${id}`);
+                    }}
+                    isAnimationActive
+                    animationDuration={500}
+                  >
+                    {data.map((d) => (
+                      <Cell key={d.id} fillOpacity={focusId === null || d.id === focusId ? 1 : 0.25} />
+                    ))}
+                  </Bar>
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </>
       )}
     </Panel>
   );
 }
 
-export function DurationTrend({ runs, loading }: { runs: RunRow[] | undefined; loading: boolean }) {
-  const data = (runs ?? [])
-    .filter((r) => r.startedAt && typeof r.durationSeconds === 'number' && r.sourceType === 'github_actions')
-    .slice(0, 40)
-    .reverse()
-    .map((r) => ({ t: r.startedAt!, minutes: Math.round(((r.durationSeconds ?? 0) / 60) * 10) / 10, seconds: r.durationSeconds ?? 0, status: r.status, name: r.projectName }));
+const RULE_LIMITS = { ratio: { min: 1.2, max: 5, step: 0.1 }, deltaMin: { min: 0, max: 10, step: 0.5 } };
+
+export function DurationTrend({ runs, loading, projectId = null }: { runs: RunRow[] | undefined; loading: boolean; projectId?: number | null }) {
+  const [simOpen, setSimOpen] = useState(false);
+  const [rule, setRule] = useState<DurationSpikeRule>(DEFAULT_DURATION_SPIKE_RULE);
+  // 판정은 받아 온 실행 전체(최대 100건)를 표본으로 다시 돌린다 → 차트는 최근 40회만
+  const pool = useMemo(
+    () =>
+      (runs ?? []).filter(
+        (r) => r.startedAt && typeof r.durationSeconds === 'number' && r.sourceType === 'github_actions' && (r.status === 'success' || r.status === 'failure') && (projectId === null || r.projectId === projectId),
+      ),
+    [runs, projectId],
+  );
+  const replayInput = useMemo(() => pool.map((r) => ({ key: `${r.projectId}:${r.workflowName ?? r.sourceType}`, startedAt: r.startedAt!, seconds: r.durationSeconds ?? 0 })), [pool]);
+  const baseHits = useMemo(() => replayDurationSpikes(replayInput, DEFAULT_DURATION_SPIKE_RULE), [replayInput]);
+  const simHits = useMemo(() => (simOpen ? replayDurationSpikes(replayInput, rule) : baseHits), [simOpen, replayInput, rule, baseHits]);
+  const shownIdx = pool.map((_, i) => i).slice(0, 40).reverse();
+  const data = shownIdx.map((i) => {
+    const r = pool[i]!;
+    return { t: r.startedAt!, minutes: Math.round(((r.durationSeconds ?? 0) / 60) * 10) / 10, seconds: r.durationSeconds ?? 0, status: r.status, name: r.projectName, spike: simHits.has(i), baseSpike: baseHits.has(i) };
+  });
   const avg = data.length ? data.reduce((s, d) => s + d.seconds, 0) / data.length : 0;
+  const baseCount = data.filter((d) => d.baseSpike).length;
+  const simCount = data.filter((d) => d.spike).length;
+  const isDefault = rule.ratio === DEFAULT_DURATION_SPIKE_RULE.ratio && rule.minDeltaSeconds === DEFAULT_DURATION_SPIKE_RULE.minDeltaSeconds;
   return (
-    <Panel title="실행 시간 추이" description="최근 GitHub Actions 실행 40회 · 벽시계 기준">
+    <Panel
+      title="실행 시간 추이"
+      description={`최근 GitHub Actions 실행 40회 · 벽시계 기준${projectId !== null ? ' · 선택한 프로젝트만' : ''}`}
+      actions={
+        <Button variant="ghost" className="h-7 px-2 text-xs" aria-pressed={simOpen} aria-expanded={simOpen} onClick={() => setSimOpen((v) => !v)}>
+          <FlaskConical className="size-3.5" aria-hidden /> 기준 시뮬레이션
+        </Button>
+      }
+    >
       {loading ? (
         <Loading rows={4} />
       ) : data.length < 2 ? (
         <EmptyState title="소요 시간을 그릴 실행이 부족합니다." />
       ) : (
         <>
-          <p className="metric text-2xl leading-none">{fmtDuration(Math.round(avg))}</p>
-          <p className="mt-1 text-xs text-ink-mute">평균 소요 시간</p>
-          <div className="mt-3 h-36" role="img" aria-label={`최근 실행 ${data.length}회 소요 시간 추이`}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="metric text-2xl leading-none">{fmtDuration(Math.round(avg))}</p>
+              <p className="mt-1 text-xs text-ink-mute">평균 소요 시간</p>
+            </div>
+            <p className="text-xs text-ink-soft" aria-live="polite">
+              <span aria-hidden className="mr-1 inline-block size-2 rounded-full" style={{ background: CHART.critical }} />
+              {simOpen && !isDefault ? (
+                <>
+                  급증 판정 <span className="font-semibold text-ink tabular">{simCount}회</span> <span className="text-ink-mute">(현재 기준 {baseCount}회)</span>
+                </>
+              ) : (
+                <>
+                  현재 기준 급증 판정 <span className="font-semibold text-ink tabular">{baseCount}회</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="mt-3 h-36" role="img" aria-label={`최근 실행 ${data.length}회 소요 시간 추이. 급증 판정 ${simCount}회`}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
+              <AreaChart data={data} margin={{ top: 6, right: 4, left: -8, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="t" hide />
                 <YAxis tickLine={false} axisLine={false} tick={{ fill: CHART.inkMute, fontSize: 10 }} width={40} unit="분" />
@@ -716,16 +958,84 @@ export function DurationTrend({ runs, loading }: { runs: RunRow[] | undefined; l
                   cursor={{ stroke: CHART.inkMute, strokeDasharray: '3 3' }}
                   content={({ active, payload }) => {
                     const p = payload?.[0]?.payload as (typeof data)[number] | undefined;
-                    return <ChartTooltip active={active && !!p} label={p ? `${p.name} · ${fmtDateTime(p.t)}` : undefined} rows={p ? [{ name: RUN_STATUS_LABEL[p.status as RunStatus] ?? p.status, value: fmtDuration(p.seconds), color: p.status === 'failure' ? CHART.critical : CHART.series1 }] : []} />;
+                    return (
+                      <ChartTooltip
+                        active={active && !!p}
+                        label={p ? `${p.name} · ${fmtDateTime(p.t)}` : undefined}
+                        rows={
+                          p
+                            ? [
+                                { name: RUN_STATUS_LABEL[p.status as RunStatus] ?? p.status, value: fmtDuration(p.seconds), color: p.status === 'failure' ? CHART.critical : CHART.series1 },
+                                ...(p.spike || p.baseSpike ? [{ name: '급증 판정', value: p.spike && p.baseSpike ? '현재 기준·시뮬레이션' : p.spike ? '시뮬레이션에서만' : '현재 기준에서만', color: CHART.critical }] : []),
+                              ]
+                            : []
+                        }
+                      />
+                    );
                   }}
                 />
-                <Area type="monotone" dataKey="minutes" stroke={CHART.series1} strokeWidth={2} fill={CHART.series1Wash} activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }} isAnimationActive animationDuration={600} />
+                <Area
+                  type="monotone"
+                  dataKey="minutes"
+                  stroke={CHART.series1}
+                  strokeWidth={2}
+                  fill={CHART.series1Wash}
+                  dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                    const row = props.index === undefined ? undefined : data[props.index];
+                    if (!row?.spike || props.cx === undefined || props.cy === undefined) return <g key={`d-${props.index}`} />;
+                    return <circle key={`d-${props.index}`} cx={props.cx} cy={props.cy} r={4} fill={CHART.critical} stroke={CHART.surface} strokeWidth={1.5} />;
+                  }}
+                  activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }}
+                  isAnimationActive={false}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          {simOpen && (
+            <div className="mt-3 space-y-3 rounded-md bg-sunken/60 p-3 text-xs">
+              <p className="text-ink-soft">
+                실행 시간 급증 기준을 바꾸면 위 실행 중 몇 회가 경고였을지 미리 봅니다. 서버 판정은 바뀌지 않습니다(기준은 <code className="text-[11px]">shared/anomaly-rules.ts</code>).
+              </p>
+              <RuleSlider
+                label="평소(중앙값) 대비 배수"
+                value={rule.ratio}
+                display={`${rule.ratio.toFixed(1)}배`}
+                base={`${DEFAULT_DURATION_SPIKE_RULE.ratio}배`}
+                {...RULE_LIMITS.ratio}
+                onChange={(v) => setRule((r) => ({ ...r, ratio: v }))}
+              />
+              <RuleSlider
+                label="최소 증가 시간"
+                value={rule.minDeltaSeconds / 60}
+                display={`${(rule.minDeltaSeconds / 60).toFixed(1)}분`}
+                base={`${DEFAULT_DURATION_SPIKE_RULE.minDeltaSeconds / 60}분`}
+                {...RULE_LIMITS.deltaMin}
+                onChange={(v) => setRule((r) => ({ ...r, minDeltaSeconds: Math.round(v * 60) }))}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-ink-mute">
+                <span>같은 워크플로의 이전 실행 {DEFAULT_DURATION_SPIKE_RULE.minSamples}회 이상·P95 초과 조건은 그대로 · 최근 100건 안에서 계산한 근사치</span>
+                <Button variant="ghost" className="h-7 px-2 text-xs" disabled={isDefault} onClick={() => setRule(DEFAULT_DURATION_SPIKE_RULE)}>
+                  현재 기준으로
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </Panel>
+  );
+}
+
+function RuleSlider({ label, value, display, base, min, max, step, onChange }: { label: string; value: number; display: string; base: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <label className="grid grid-cols-[7.5rem_minmax(0,1fr)_4rem] items-center gap-3">
+      <span className="text-ink-soft">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[var(--color-brand)]" aria-valuetext={display} />
+      <span className="text-right tabular">
+        <span className="font-semibold text-ink">{display}</span>
+        <span className="block text-[10px] text-ink-mute">현재 {base}</span>
+      </span>
+    </label>
   );
 }
 

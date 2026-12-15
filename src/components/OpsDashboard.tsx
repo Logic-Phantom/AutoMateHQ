@@ -6,6 +6,7 @@ import { errorMessage, get } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
 import type { OpsSummaryDto } from '@/types/ops';
 import { CHART, ChartTooltip, Legend, SegmentedBar } from './charts';
+import { DAILY_SYNC_ID } from './overview';
 import { Badge, EmptyState, ErrorBox, Loading, Panel, cx } from './ui';
 import { AnalysisStatusBadge, HealthBadge, IntegrationStateBadge, SeverityBadge } from './ops';
 
@@ -197,6 +198,9 @@ export function OpsSections() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={d.anomalyTrend}
+                  // 개요의 실행 추이와 같은 날짜에서 툴팁이 함께 움직인다(크로스헤어 동기화)
+                  syncId={DAILY_SYNC_ID}
+                  syncMethod="value"
                   margin={{ top: 4, right: 4, left: -24, bottom: 0 }}
                   barCategoryGap="28%"
                 >
