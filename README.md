@@ -523,3 +523,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 증상: DevVibe에 MISSED_RUN과 REPEATED_MISS(심각)가 걸림. 실제로는 Claude Code 루틴이 12-13~15에 정상 실행됐고, 바뀐 것이 없어서(`변경 없음`) 커밋하지 않았음
 - 원인: 커밋 감시가 예정 회차 3번 연속 공백을 누락으로 봄. 변경 없는 날이 사흘 이어지는 일은 흔함
 - 조치(`d0f0a4b`, 버전 `1e48e977` 배포): `COMMIT_WATCH_MISS_STREAK` 3 → 7. 커밋 감시의 반복 누락은 주의(WARNING)까지만 올림(커밋 없음만으로는 정상 종료와 루틴 정지를 구분할 수 없음). 테스트 206개·타입체크·린트 통과
+
+### 2026-12-17 (GitHub 프로필 Snake 실패 재실행)
+- 증상: 08:00 보고서 이후 GitHub 프로필(`Logic-Phantom/Logic-Phantom`, ID 8) ‘최근 실행 실패(Generate Contribution Snake)’. 나머지 13개 프로젝트 정상, 12-17 보고서는 08:00:07 발송 완료
+- 원인: run 49899743818(12-17 05:40 KST schedule)이 `platane/snk` 이미지를 받다가 Docker Hub 인증 토큰 요청 `429 Too Many Requests`로 3회 재시도 모두 실패. 일시적 외부 오류(직전 3회 성공)이며 워크플로·HQ 문제 아님
+- 조치: 실패 job 재실행(`gh run rerun --failed`) → 21초 만에 성공. 09:00 KST 동기화에서 HQ 상태 ‘정상’으로 반영 확인
+- HQ·프로필 저장소 코드 변경 없음. 같은 429가 반복되면 Snake 워크플로를 Docker 이미지 대신 `Platane/snk/svg-only@v3`(JS 액션)로 바꾸는 것을 검토
