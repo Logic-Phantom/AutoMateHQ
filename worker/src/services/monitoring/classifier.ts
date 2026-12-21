@@ -18,6 +18,7 @@ import {
 export interface RunLite {
   id: number;
   status: string; // queued/running/success/failure/cancelled/skipped/unknown
+  sourceType?: string | null;
   startedAt: string | null;
   completedAt: string | null;
   workflowName?: string | null;
@@ -89,6 +90,26 @@ export const LONG_RUNNING_HOURS = 3;
 
 const FAILED_STATES = new Set(['failure']);
 
+/**
+ * 완료 보고 없이 끊긴 heartbeat 실행인지. 전원이 꺼지면 완료 보고가 영영 오지 않아 running으로 남으므로,
+ * 더 늦게 시작한 heartbeat 실행이 끝났으면 진행 중으로 보지 않는다.
+ * GitHub 실행은 GitHub가 상태를 확정하므로 대상이 아니다.
+ */
+export function isAbandonedHeartbeat(
+  run: Pick<RunLite, 'status' | 'startedAt' | 'sourceType'>,
+  runs: Pick<RunLite, 'status' | 'startedAt' | 'sourceType'>[],
+): boolean {
+  if (run.sourceType !== 'heartbeat' || run.status !== 'running' || !run.startedAt) return false;
+  const started = new Date(run.startedAt).getTime();
+  return runs.some(
+    (r) =>
+      r.sourceType === 'heartbeat' &&
+      (r.status === 'success' || r.status === 'failure') &&
+      r.startedAt !== null &&
+      new Date(r.startedAt).getTime() > started,
+  );
+}
+
 export function classify(input: SignalInput): Classification {
   const { project, runs, now } = input;
   const reasons: Reason[] = [];
@@ -143,7 +164,7 @@ export function classify(input: SignalInput): Classification {
   }
 
   // 4) 장시간 실행
-  const running = runs.find((r) => r.status === 'running' && r.startedAt);
+  const running = runs.find((r) => r.status === 'running' && r.startedAt && !isAbandonedHeartbeat(r, runs));
   if (running && now.getTime() - new Date(running.startedAt!).getTime() > LONG_RUNNING_HOURS * 3600_000) {
     reasons.push({
       code: 'LONG_RUNNING',

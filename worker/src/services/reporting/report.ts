@@ -89,6 +89,7 @@ export function ruleBasedAnalysis(r: Pick<DailyReport, 'failed' | 'attention' | 
   if (pub > 0) parts.push(`게시 실패 ${pub}건: 중복 게시 위험이 있어 게시 여부 확인 후 재시도하세요.`);
   if (r.failed.length > 0 && parts.length === 0) parts.push(`실패 ${r.failed.length}건: 실행 로그에서 원인 분석이 필요합니다.`);
   if (r.unknown.length > 0) parts.push(`확인 불가 ${r.unknown.length}건(연동/데이터 부족).`);
+  if (r.attention.length > 0 && parts.length === 0) parts.push(`확인 필요 ${r.attention.length}건: 해당 프로젝트 상태를 확인하세요.`);
   if (parts.length === 0) parts.push(r.counts.total > 0 ? '모든 활성 프로젝트가 정상입니다.' : '등록된 활성 프로젝트가 없습니다.');
   return parts.join(' ');
 }

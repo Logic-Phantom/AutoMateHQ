@@ -20,6 +20,7 @@ interface RunRow {
   id: number;
   project_id: number;
   status: string;
+  source_type: string;
   started_at: string | null;
   completed_at: string | null;
   workflow_name: string | null;
@@ -38,7 +39,7 @@ export async function evaluateAll(db: Db, now: Date, opts: { persist: boolean } 
     listSources(db),
     all<RunRow>(
       db,
-      `SELECT id, project_id, status, started_at, completed_at, workflow_name, error_code, safe_error_message
+      `SELECT id, project_id, status, source_type, started_at, completed_at, workflow_name, error_code, safe_error_message
        FROM runs WHERE COALESCE(started_at, created_at) >= ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT 2000`,
       since,
     ),
@@ -74,6 +75,7 @@ export async function evaluateAll(db: Db, now: Date, opts: { persist: boolean } 
     const runLites: RunLite[] = (runsBy.get(p.id) ?? []).map((r) => ({
       id: r.id,
       status: r.status,
+      sourceType: r.source_type,
       startedAt: r.started_at,
       completedAt: r.completed_at,
       workflowName: r.workflow_name,

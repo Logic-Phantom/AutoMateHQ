@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classify, summarize, type SignalInput } from '../../worker/src/services/monitoring/classifier';
+import { ruleBasedAnalysis } from '../../worker/src/services/reporting/report';
 import { isScheduledDay, lastDueOccurrence, nextOccurrence } from '../../worker/src/services/monitoring/schedule';
 
 // 2026-11-16(월) 09:00 KST = 2026-11-16T00:00Z
@@ -53,6 +54,21 @@ describe('상태 판정', () => {
   it('실패 후 성공하면 다시 NORMAL', () => {
     const c = classify(input({ runs: [run(3, 'success', '2026-11-15T23:00:00Z'), run(2, 'failure', '2026-11-15T22:05:00Z')] }));
     expect(c.status).toBe('NORMAL');
+  });
+
+  it('완료 보고 없이 끊긴 heartbeat 실행은 이후 실행이 끝나면 장시간 실행으로 보지 않는다', () => {
+    const hb = (id: number, status: string, startedAt: string) => ({ ...run(id, status, startedAt), sourceType: 'heartbeat' });
+    const orphan = hb(1, 'running', '2026-11-14T23:58:00Z');
+    const codes = (runs: SignalInput['runs']) => classify(input({ runs })).reasons.map((r) => r.code);
+    expect(codes([hb(2, 'success', '2026-11-15T22:05:00Z'), orphan])).not.toContain('LONG_RUNNING');
+    // 이후에 끝난 실행이 없거나, 끊긴 실행보다 먼저 시작한 성공뿐이면 계속 알린다
+    expect(codes([orphan])).toContain('LONG_RUNNING');
+    expect(codes([orphan, hb(0, 'success', '2026-11-14T21:36:00Z')])).toContain('LONG_RUNNING');
+    // 이후 실행이 새로 멈추면 그 실행으로 알린다
+    const stuck = classify(input({ runs: [hb(3, 'running', '2026-11-15T20:00:00Z'), hb(2, 'success', '2026-11-15T10:00:00Z'), orphan] }));
+    expect(stuck.reasons.find((r) => r.code === 'LONG_RUNNING')?.relatedRunId).toBe(3);
+    // GitHub 실행은 상태를 GitHub가 확정하므로 그대로 판정한다
+    expect(codes([run(2, 'success', '2026-11-15T22:05:00Z'), run(1, 'running', '2026-11-14T23:58:00Z')])).toContain('LONG_RUNNING');
   });
 
   it('예정 시각+유예 시간이 지나도록 실행이 없으면 ATTENTION(MISSED_RUN)', () => {
@@ -156,5 +172,20 @@ describe('일정 계산', () => {
     const icfg = { ...cfg, cadence: 'interval', intervalHours: 8, expectedTimeLocal: null };
     expect(lastDueOccurrence(icfg, NOW, new Date('2026-11-15T10:00:00Z'))?.toISOString()).toBe('2026-11-15T18:00:00.000Z');
     expect(lastDueOccurrence(icfg, NOW, new Date('2026-11-15T20:00:00Z'))).toBeNull();
+  });
+});
+
+describe('규칙 기반 점검 요약', () => {
+  it('확인 필요 프로젝트가 있으면 모두 정상이라고 쓰지 않는다', () => {
+    const item = { projectId: 12, name: 'CloudRepo', status: 'ATTENTION' as const, reason: '3시간 넘게 실행 중입니다.', lastRunAt: null, lastRunUrl: null };
+    const text = ruleBasedAnalysis({
+      failed: [],
+      attention: [item],
+      unknown: [],
+      globalIssues: [],
+      counts: { total: 14, NORMAL: 13, FAILED: 0, ATTENTION: 1, UNKNOWN: 0 },
+    });
+    expect(text).toContain('확인 필요 1건');
+    expect(text).not.toContain('정상');
   });
 });

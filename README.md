@@ -529,3 +529,9 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 원인: run 49899743818(12-17 05:40 KST schedule)이 `platane/snk` 이미지를 받다가 Docker Hub 인증 토큰 요청 `429 Too Many Requests`로 3회 재시도 모두 실패. 일시적 외부 오류(직전 3회 성공)이며 워크플로·HQ 문제 아님
 - 조치: 실패 job 재실행(`gh run rerun --failed`) → 21초 만에 성공. 09:00 KST 동기화에서 HQ 상태 ‘정상’으로 반영 확인
 - HQ·프로필 저장소 코드 변경 없음. 같은 429가 반복되면 Snake 워크플로를 Docker 이미지 대신 `Platane/snk/svg-only@v3`(JS 액션)로 바꾸는 것을 검토
+
+### 2026-12-21 (이상 징후 점검)
+- CloudRepo ‘3시간 넘게 실행 중’ 오탐: 백업 중 Mac이 꺼져 완료 보고가 없는 heartbeat 실행 3건(12-18 06:43 · 12-19 09:14 · 12-20 08:58)이 `running`으로 남아, 이후 백업이 성공해도 장애가 다시 열렸다. 12-21 백업은 07:00·19:32 모두 성공. → 더 늦게 시작한 heartbeat 실행이 끝났으면 끊긴 실행은 판정에서 제외(`isAbandonedHeartbeat`, `HEARTBEAT_STUCK`에도 적용)
+- 08:00 보고서가 ‘확인 1’인데 요약은 ‘모든 활성 프로젝트가 정상’으로 나가던 문제 수정 → ‘확인 필요 N건’
+- TechLog 미실행 오탐(12-17부터 매일 오후): GitHub 예약 지연으로 실행 공백이 11~15시간인데 기준은 10시간. 프리셋 유예 120 → 480분(운영 D1 값도 같은 날 변경)
+- 팩폭AI 07:00 미실행(실제 문제): Claude 예약 작업 “FactBokAI 07:00 게시 트리거”에서 자동 모드 안전 검사가 `python3 scripts/dispatch_daily.py`를 차단해 dispatch가 없었다. 백업 schedule이 10:03에 릴스 게시(media `18185742220440305`). 예약 작업 권한은 사용자 결정 필요

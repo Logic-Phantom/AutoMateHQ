@@ -6,7 +6,7 @@ import {
   isScheduledDay,
   type ScheduleConfig,
 } from '../monitoring/schedule';
-import { LONG_RUNNING_HOURS } from '../monitoring/classifier';
+import { isAbandonedHeartbeat, LONG_RUNNING_HOURS } from '../monitoring/classifier';
 import {
   DURATION_CRITICAL_RATIO,
   DURATION_SPIKE_RATIO,
@@ -543,7 +543,7 @@ function heartbeatAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
   const hb = input.runs.filter((r) => r.sourceType === 'heartbeat' && r.startedAt);
   if (hb.length === 0) return;
   // 시작 후 완료 미수신: 평소 소요의 3배(최소 30분)를 넘고, 기존 장시간 실행 판정(3시간) 전까지
-  const running = hb.find((r) => r.status === 'running');
+  const running = hb.find((r) => r.status === 'running' && !isAbandonedHeartbeat(r, hb));
   const durations = hb
     .filter((r) => COMPLETED.has(r.status) && r.durationSeconds !== null)
     .map((r) => r.durationSeconds!);

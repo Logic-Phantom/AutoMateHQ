@@ -126,7 +126,8 @@ export const PROJECT_PRESETS: ProjectPreset[] = [
       expectedCadence: 'interval',
       intervalHours: 8,
       expectedTimeLocal: null,
-      gracePeriodMinutes: 120,
+      // GitHub 예약 지연으로 새벽~저녁 공백이 매일 11~15시간이라 8+8시간까지 정상으로 본다
+      gracePeriodMinutes: 480,
       priority: 'low',
     },
   },
