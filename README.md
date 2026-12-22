@@ -161,7 +161,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 | `npm run dev:demo` | 샘플 모드(로컬 전용) |
 | `npm run dev` | 운영 모드 로컬 실행(.dev.vars 필요) |
 | `npm test` | 단위·통합·컴포넌트 테스트 |
-| `npm run test:e2e` | Playwright E2E |
+| `npm run test:e2e` | Playwright E2E(샘플 데이터가 오래됐으면 먼저 `npm run demo:reset`) |
 | `npm run typecheck` / `npm run lint` | 타입·린트 |
 | `npm run secret:password` / `npm run secret:keygen` | 관리자 비밀번호 해시 / 암호화 키 생성 |
 | `npm run deploy` | 빌드 → D1 migration(원격) → Worker 배포 |
@@ -542,3 +542,7 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 백업 스케줄러 동기화 3회 → 4회: GitHub 감시 13개인데 한 번에 최대 12개만 갱신했다
 - 개발 의존성 취약점 11건(cross-spawn 치명 1 포함) `npm audit fix`로 갱신. 운영 의존성은 0건
 - E2E 4건 실패 정리: 1건은 개요 개편(12-15)으로 ‘전체 프로젝트’ 문구가 두 곳이 된 선택자 문제(테스트 수정), 3건은 로컬 샘플 데이터가 15일 지나 최근 실행·이상 징후가 비어 생긴 것 → E2E 전에 `npm run demo:reset`으로 샘플을 새로 만든다
+- 팩폭AI: 12-21에 막혔던 07:00 실행이 12-22에는 07:07(workflow_dispatch)에 정상 실행
+- 검증: 타입체크·린트 통과, 단위/통합 테스트 209개, E2E 26개 통과, CI 통과
+- 운영 반영: 커밋 `1b1b88f`, 배포 버전 `8b3be677`(migration 없음). 배포 후 백업 스케줄러를 수동 실행해 5회 호출 모두 200, GitHub 감시 13개 전부 갱신, 활성 프로젝트 14개 모두 정상 확인
+- 남은 확인: TechLog가 다음에 실제로 글을 쓰는 실행(보통 01~03시 KST)에서 심각 알림이 다시 나오지 않는지
