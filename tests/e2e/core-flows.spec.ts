@@ -6,7 +6,7 @@ test.describe('핵심 사용자 흐름(샘플 모드)', () => {
 
   test('대시보드에 샘플 데이터 표시와 KPI·차트가 보인다', async ({ page }) => {
     await expect(page.getByText('샘플 데이터 — 데모 모드입니다.')).toBeVisible();
-    await expect(page.getByText('전체 프로젝트', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^전체 프로젝트/ })).toBeVisible();
     await expect(page.getByRole('img', { name: /최근 14일 실행 결과/ })).toBeVisible();
   });
 

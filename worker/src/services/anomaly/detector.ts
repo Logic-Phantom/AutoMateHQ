@@ -12,6 +12,7 @@ import {
   DURATION_SPIKE_RATIO,
   MIN_DURATION_DELTA_SECONDS,
   MIN_DURATION_SAMPLES,
+  comparableDurations,
   durationSpike,
 } from '../../../../shared/anomaly-rules';
 import { median, round1 } from './stats';
@@ -148,6 +149,8 @@ function actionFor(type: AnomalyType, fallback: string): string {
 
 const t = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : NaN);
 const mins = (ms: number) => Math.round(ms / 60_000);
+/** 1분 미만은 초로 쓴다(‘중앙값 0분’ 방지) */
+const durText = (seconds: number) => (seconds < 60 ? `${Math.round(seconds)}초` : `${mins(seconds * 1000)}분`);
 
 // ---------------- 실행 시간 ----------------
 /** 비교에 쓸 소요(초): 보고된 실제 작업 시간이 있으면 그것, 없으면 벽시계 소요 */
@@ -186,7 +189,7 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
           ratio >= DURATION_CRITICAL_RATIO && cur - med >= DURATION_CRITICAL_DELTA_SECONDS && !wallClockOnly
             ? 'CRITICAL'
             : 'WARNING',
-        title: `${workflow} 실행 시간이 평소의 ${round1(ratio)}배(${mins(cur * 1000)}분, 중앙값 ${mins(med * 1000)}분)${
+        title: `${workflow} 실행 시간이 평소의 ${round1(ratio)}배(${durText(cur)}, 중앙값 ${durText(med)})${
           wallClockOnly ? ' · 기기 잠자기 시간 포함 가능' : ''
         }`,
         baseline: med,
@@ -195,7 +198,7 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
         evidence: {
           workflow,
           runId: latest.id,
-          samples: prior.length,
+          samples: judged.samples,
           median: med,
           p95,
           ratio: round1(ratio),
@@ -213,9 +216,10 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
       continue;
     }
     // 추세: 최근 5회 중앙값 vs 그 이전 중앙값
-    if (list.length >= MIN_DURATION_SAMPLES * 2) {
-      const recent = list.slice(0, MIN_DURATION_SAMPLES).map((r) => r.dur);
-      const older = list.slice(MIN_DURATION_SAMPLES).map((r) => r.dur);
+    const series = comparableDurations(list.map((r) => r.dur));
+    if (series.length >= MIN_DURATION_SAMPLES * 2) {
+      const recent = series.slice(0, MIN_DURATION_SAMPLES);
+      const older = series.slice(MIN_DURATION_SAMPLES);
       const rm = median(recent)!;
       const om = median(older)!;
       const tr = om > 0 ? rm / om : 0;
@@ -224,7 +228,7 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
           type: 'DURATION_TREND',
           scope,
           severity: tr >= 2 ? 'WARNING' : 'INFO',
-          title: `${workflow} 최근 5회 실행 시간이 계속 늘고 있습니다(중앙값 ${mins(om * 1000)}분 → ${mins(rm * 1000)}분)`,
+          title: `${workflow} 최근 5회 실행 시간이 계속 늘고 있습니다(중앙값 ${durText(om)} → ${durText(rm)})`,
           baseline: om,
           current: rm,
           unit: 'seconds',

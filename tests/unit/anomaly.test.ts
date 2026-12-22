@@ -151,6 +151,25 @@ describe('이상 징후 판정', () => {
     expect(a?.severity).toBe('WARNING');
   });
 
+  it('대부분 건너뛰는 워크플로는 실제 작업한 실행끼리 비교한다(TechLog 2026-12-22 오탐)', () => {
+    // 하루 4회 중 3회는 ‘오늘 글 있음’으로 15초 만에 끝나고 1회만 실제로 작성(2~14분)
+    const work = [132, 444, 152, 481, 321, 242, 488, 209, 394, 573, 453, 702, 822, 675];
+    const prior = work.flatMap((sec, i) => [
+      runAt(i + 1, 'success', sec),
+      ...[0.2, 0.4, 0.6].map((d) => runAt(i + 1 + d, 'success', 15)),
+    ]);
+    const find = (runs: DetectorRun[], type: string) => detectAnomalies(input(runs)).anomalies.find((a) => a.type === type);
+    expect(find([runAt(0.1, 'success', 850), ...prior], 'DURATION_SPIKE')).toBeUndefined();
+    // 실제 작업 실행끼리 비교해도 훨씬 길면 심각
+    const real = find([runAt(0.1, 'success', 7200), ...prior], 'DURATION_SPIKE');
+    expect(real?.severity).toBe('CRITICAL');
+    expect(real?.baseline).toBeGreaterThan(300);
+    // 긴 실행이 드물면(기준 미달) 전체 표본으로 판정하고, 1분 미만 중앙값은 초로 쓴다
+    const rare = find([runAt(0.1, 'success', 900), ...prior.filter((r) => r.durationSeconds === 15)], 'DURATION_SPIKE');
+    expect(rare?.severity).toBe('CRITICAL');
+    expect(rare?.title).toContain('중앙값 15초');
+  });
+
   it('취소·건너뜀·진행 중은 실패율에 넣지 않는다(수집 오류도 run이 아니므로 제외)', () => {
     const runs = [
       runAt(0.1, 'cancelled'),

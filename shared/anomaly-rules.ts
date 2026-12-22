@@ -11,6 +11,10 @@ export const DURATION_SPIKE_RATIO = 2;
 export const DURATION_CRITICAL_RATIO = 4;
 /** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
 export const MIN_DURATION_DELTA_SECONDS = 120;
+/** 전체 중앙값의 이 배수 이상(+MIN_DURATION_DELTA_SECONDS)이면 ‘할 일 없음’이 아니라 실제로 작업한 실행으로 본다 */
+export const WORK_RUN_RATIO = 4;
+/** 실제 작업 실행이 전체의 이 비율 이상일 때만 따로 비교한다(드문 이상치 몇 건이 기준이 되지 않게) */
+export const WORK_RUN_MIN_SHARE = 0.1;
 
 export interface DurationSpikeRule {
   ratio: number;
@@ -43,16 +47,29 @@ export function percentileOf(values: number[], p: number): number | null {
 }
 
 /**
- * 실행 시간 급증 규칙: 이전 표본 중앙값의 ratio배 이상 + 중앙값보다 minDeltaSeconds 이상 길고 + 이전 P95 초과.
+ * 비교 기준으로 쓸 표본. ‘이미 처리함’으로 몇십 초 만에 끝나는 실행이 대부분인 워크플로는 중앙값이 실제 작업 시간을 나타내지 못한다.
+ * 실제로 작업한 긴 실행이 충분히 쌓여 있으면 그 실행만 돌려주고, 아니면 전체를 그대로 돌려준다.
+ * 2026-12-22 TechLog: 하루 4회 중 3회는 15초 만에 건너뛰어, 19분짜리 정상 작성(평소 2~30분)이 ‘61.8배 심각’으로 알림이 나갔다.
+ */
+export function comparableDurations(values: number[]): number[] {
+  const med = medianOf(values);
+  if (med === null || med <= 0) return values;
+  const work = values.filter((v) => v >= med * WORK_RUN_RATIO && v - med >= MIN_DURATION_DELTA_SECONDS);
+  return work.length >= MIN_DURATION_SAMPLES && work.length >= values.length * WORK_RUN_MIN_SHARE ? work : values;
+}
+
+/**
+ * 실행 시간 급증 규칙: 이전 표본(comparableDurations) 중앙값의 ratio배 이상 + 중앙값보다 minDeltaSeconds 이상 길고 + 이전 P95 초과.
  * 표본이 minSamples보다 적거나 중앙값이 0이면 판정하지 않는다(null).
  */
 export function durationSpike(prior: number[], current: number, rule: DurationSpikeRule = DEFAULT_DURATION_SPIKE_RULE) {
   if (prior.length < rule.minSamples) return null;
-  const median = medianOf(prior)!;
-  const p95 = percentileOf(prior, 0.95)!;
+  const base = comparableDurations(prior);
+  const median = medianOf(base)!;
+  const p95 = percentileOf(base, 0.95)!;
   const ratio = median > 0 ? current / median : 0;
   const hit = median > 0 && ratio >= rule.ratio && current - median >= rule.minDeltaSeconds && current > p95;
-  return { hit, ratio, median, p95 };
+  return { hit, ratio, median, p95, samples: base.length };
 }
 
 export interface ReplayRun {
