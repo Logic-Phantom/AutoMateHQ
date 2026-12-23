@@ -7,6 +7,7 @@ import { parseGithubExpiry } from '../integrations/health';
 import type { ProjectRow, SourceRow } from '../../repositories/projects';
 import { raiseIncident, resolveByFingerprint } from '../incidents/engine';
 import { addRunEvent, upsertRunStmt } from '../runs';
+import { readNextRunSummary } from './run-summary';
 import { GithubApiError, GithubClient, normalizeRunStatus, type CommitApi, type WorkflowRunApi } from './client';
 
 export interface GithubCredentials {
@@ -160,6 +161,10 @@ export async function syncGithubProjects(
       ]);
       await resolveByFingerprint(db, 'integration:github:AUTH_INVALID', now);
       synced++;
+      // 실행 요약은 덤이다. 읽지 못해도 동기화 결과와 연동 상태를 바꾸지 않는다
+      await readNextRunSummary(db, gh.client, p, now).catch((err: unknown) =>
+        console.warn('run_summary_read_failed', p.project_key, err instanceof GithubApiError ? err.code : 'ERROR'),
+      );
     } catch (err) {
       errors++;
       const e = err instanceof GithubApiError ? err : new GithubApiError('NETWORK_ERROR', null, String(err));

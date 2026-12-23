@@ -115,6 +115,21 @@ sql.push(
 );
 void failRun;
 
+// 오늘 자동화 요약 샘플: 정상, 대체 모델+성과 이상, 로그에 요약 없음, 오늘 실행 없음
+const summaryRepos = { 1: 'StrangeRecords', 2: 'FactBokAI', 4: 'IssueFlow-', 5: 'haru-discovery' };
+for (const [pid, repo] of Object.entries(summaryRepos)) sql.push(`UPDATE projects SET repo_name=${q(repo)} WHERE id=${pid};`);
+const runSummary = (pid, state, extra = {}) => {
+  const data = {
+    schema_version: 1, repo: summaryRepos[pid], workflow: 'daily', run_at_kst: new Date(now + 9 * 3600_000).toISOString().slice(0, 19) + '+09:00',
+    status: 'PASS', model_requested: 'gemini-3.8-flash', model_actual: 'gemini-3.8-flash', fallback_used: false, analytics_status: 'ok', error_code: null, ...extra,
+  };
+  const value = JSON.stringify({ attempt: 1, state, ...(state === 'ok' ? { data } : {}) });
+  sql.push(`UPDATE runs SET metrics_json=json_set(metrics_json,'$.runSummary',json(${q(value)})) WHERE id=(SELECT id FROM runs WHERE project_id=${pid} ORDER BY started_at DESC LIMIT 1);`);
+};
+runSummary(1, 'ok');
+runSummary(2, 'ok', { status: 'BLOCKED', model_actual: 'gemini-3.5-flash-lite', fallback_used: true, analytics_status: 'no_scope', error_code: 'token_expired' });
+runSummary(5, 'missing');
+
 mkdirSync('.wrangler', { recursive: true });
 writeFileSync('.wrangler/demo-seed.sql', sql.join('\n'));
 const isWin = process.platform === 'win32';

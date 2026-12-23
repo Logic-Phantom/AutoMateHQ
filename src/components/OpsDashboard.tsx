@@ -5,6 +5,7 @@ import { HEALTH_GRADE_LABEL, HEALTH_GRADES } from '@shared/ops';
 import { errorMessage, get } from '@/lib/api';
 import { fmtDateTime, fmtRelative } from '@/lib/format';
 import type { OpsSummaryDto } from '@/types/ops';
+import { AutomationRuns } from './AutomationRuns';
 import { CHART, ChartTooltip, Legend, SegmentedBar } from './charts';
 import { DAILY_SYNC_ID } from './overview';
 import { Badge, EmptyState, ErrorBox, Loading, Panel, cx } from './ui';
@@ -149,6 +150,7 @@ export function OpsSections() {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">분석 · 이상 징후 · 복구 · 연동</h2>
         </div>
       </div>
+    <AutomationRuns items={d.automations} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel
         title="AI 분석 요약"

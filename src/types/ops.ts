@@ -1,4 +1,5 @@
 // AI Operations API 응답 타입(worker/src/routes/ops.ts·services와 맞춘다)
+import type { AutomationSummaryDto } from '@shared/run-summary';
 import type {
   AnomalySeverity,
   AnomalyStatus,
@@ -338,4 +339,5 @@ export interface OpsSummaryDto {
     states: { provider: string; name: string; state: IntegrationHealthState }[];
     expiring: ({ provider: string; name: string } & ExpiryDto)[];
   };
+  automations: AutomationSummaryDto[];
 }

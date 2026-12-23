@@ -2,6 +2,7 @@ import { RUNBOOK_BY_KEY, runbooksFor } from '../../../../shared/ops';
 import type { Env } from '../../env';
 import { all, first, parseJson, type Db } from '../../lib/db';
 import { addDays, localDateString } from '../../lib/time';
+import { automationSummaries } from '../github/run-summary';
 import { computeAllHealth, summarizeHealth } from '../health/service';
 import { integrationOverview } from '../integrations/health';
 
@@ -75,7 +76,7 @@ export async function opsSummary(env: Env, db: Db, now: Date) {
   const since14 = new Date(now.getTime() - 15 * 86_400_000).toISOString();
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
   const since30 = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-  const [health, anomalyRows, openAnoms, openIncidents, analyses, recovery, integrations, pending] = await Promise.all([
+  const [health, anomalyRows, openAnoms, openIncidents, analyses, recovery, integrations, pending, automations] = await Promise.all([
     computeAllHealth(db, now, 14, tz),
     all<{ first_detected_at: string; severity: string }>(
       db,
@@ -118,6 +119,7 @@ export async function opsSummary(env: Env, db: Db, now: Date) {
     ),
     integrationOverview(env, db, now),
     pendingRecoveries(db),
+    automationSummaries(db, now, tz),
   ]);
   const inflight = await first<{ n: number }>(
     db,
@@ -193,6 +195,7 @@ export async function opsSummary(env: Env, db: Db, now: Date) {
       })),
     },
     integrations: { states, expiring: integrations.expiring },
+    automations,
   };
 }
 
