@@ -116,6 +116,7 @@ export async function evaluateAll(db: Db, now: Date, opts: { persist: boolean } 
       githubIntegrationStatus: github?.status ?? 'not_connected',
       githubIntegrationError: github?.last_error_message_safe,
       lastSyncErrorCode: p.last_sync_error_code,
+      lastSyncedAt: p.last_synced_at,
       externalIncidents: external,
       now,
     });

@@ -143,9 +143,9 @@ describe('이상 징후 판정', () => {
   });
 
   it('중앙값이 0분대인 짧은 작업은 4배를 넘어도 증가량이 10분 미만이면 심각으로 올리지 않는다', () => {
-    // 백업 cron이 ‘이미 보냄’으로 20초 만에 끝나는 프로젝트의 정상 실행(3분)
+    // 백업 cron이 ‘이미 보냄’으로 20초 만에 끝나는 프로젝트의 실행이 7분으로 늘어난 경우(5분 미만 증가는 이상으로 보지 않는다)
     const base = Array.from({ length: 8 }, (_, i) => runAt(i + 1, 'success', 20 + i));
-    const a = detectAnomalies(input([runAt(0.1, 'success', 180), ...base])).anomalies.find(
+    const a = detectAnomalies(input([runAt(0.1, 'success', 420), ...base])).anomalies.find(
       (x) => x.type === 'DURATION_SPIKE',
     );
     expect(a?.severity).toBe('WARNING');

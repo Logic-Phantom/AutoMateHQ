@@ -22,10 +22,11 @@ export function rangRoutes() {
       c.env.DB,
       `SELECT id, name, COALESCE(last_status, 'UNKNOWN') AS status FROM projects WHERE is_active = 1 AND deleted_at IS NULL ORDER BY id`,
     );
-    const openIncidents = await all<{ id: number; title: string; severity: string; since: string }>(
+    const openIncidents = await all<{ id: number; title: string; severity: string; since: string; projectId: number | null; projectName: string | null }>(
       c.env.DB,
-      `SELECT id, title, severity, first_seen_at AS since FROM incidents
-        WHERE status IN ('open','acknowledged') ORDER BY last_seen_at DESC LIMIT 10`,
+      `SELECT i.id, i.title, i.severity, i.first_seen_at AS since, i.project_id AS projectId, p.name AS projectName
+         FROM incidents i LEFT JOIN projects p ON p.id = i.project_id
+        WHERE i.status IN ('open','acknowledged') ORDER BY i.last_seen_at DESC LIMIT 10`,
     );
     const recentPublications = await all<{ id: number; channel: string; title: string; status: string; at: string; href: string | null }>(
       c.env.DB,

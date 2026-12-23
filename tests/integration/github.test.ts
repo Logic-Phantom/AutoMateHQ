@@ -237,7 +237,10 @@ describe('저장소 커밋 감시(github_commits)', () => {
     // 11-14에 등록(기준선 수집 기간 이후), 11-23 12:00 KST: 11-17~11-23 09:00 회차 7번 커밋이 없음(마지막 커밋 11-16)
     const { h, id } = await setup(new Date('2026-11-14T00:00:00Z'));
     h.clock.now = new Date('2026-11-23T03:00:00Z');
-    await h.request('POST', `/api/projects/${id}/sync`);
+    // 9일이 지나 로그인이 만료됐으므로 다시 로그인해야 실제로 수집된다(수집한 시점까지만 미실행을 판정한다)
+    expect((await h.request('POST', `/api/projects/${id}/sync`)).status).toBe(401);
+    await h.login();
+    expect((await body(await h.request('POST', `/api/projects/${id}/sync`))).data.synced).toBe(1);
     const { evaluateAll } = await import('../../worker/src/services/monitoring/evaluate');
     const r = await evaluateAll(h.db, h.deps.now());
     const e = r.evaluations.find((x) => x.project.id === id)!;

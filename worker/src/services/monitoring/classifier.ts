@@ -50,6 +50,8 @@ export interface SignalInput {
   githubIntegrationStatus: 'connected' | 'not_connected' | 'error' | 'reauth_required';
   githubIntegrationError?: string | null;
   lastSyncErrorCode: string | null;
+  /** GitHub 기록을 마지막으로 가져온 시각. null 은 아직 없음, 생략하면 지금까지 가져온 것으로 본다 */
+  lastSyncedAt?: string | null;
   /** 이벤트로 생긴(엔진이 직접 관리하지 않는) 미해결 incident */
   externalIncidents: { severity: IncidentSeverity; title: string; category: string }[];
   now: Date;
@@ -179,9 +181,19 @@ export function classify(input: SignalInput): Classification {
   const baselineEnd = new Date(project.createdAt).getTime() + BASELINE_HOURS * 3600_000;
   // 커밋 감시는 변경이 있을 때만 커밋이 생기므로, 예정 회차 N번 연속 공백일 때만 미실행으로 본다
   const commitWatch = project.monitoringMode === 'github_commits';
-  const missDue = commitWatch
-    ? (lastDueOccurrences(project.schedule, now, lastStartDate, COMMIT_WATCH_MISS_STREAK)[COMMIT_WATCH_MISS_STREAK - 1] ?? null)
-    : due;
+  // GitHub 기록은 여러 프로젝트를 돌아가며 가져오므로, 가져온 시점까지만 ‘실행 없음’을 말할 수 있다(수집 지연 ≠ 미실행).
+  // 2026-12-23: HQ 가 새벽에 멈췄다 09:00에 깨어나, 07시에 정상 실행된 4개 프로젝트를 수집 전에 미실행으로 알렸다.
+  const collectedUntil =
+    !usesGithub || input.lastSyncedAt === undefined
+      ? now
+      : input.lastSyncedAt && !input.lastSyncErrorCode
+        ? new Date(Math.min(now.getTime(), new Date(input.lastSyncedAt).getTime()))
+        : null;
+  const missDue = !collectedUntil
+    ? null
+    : commitWatch
+      ? (lastDueOccurrences(project.schedule, collectedUntil, lastStartDate, COMMIT_WATCH_MISS_STREAK)[COMMIT_WATCH_MISS_STREAK - 1] ?? null)
+      : lastDueOccurrence(project.schedule, collectedUntil, lastStartDate);
   if (missDue && hasAnySource) {
     const windowStart = missDue.getTime() - EARLY_START_TOLERANCE_MINUTES * 60_000;
     const covered = runs.some((r) => r.startedAt && new Date(r.startedAt).getTime() >= windowStart);

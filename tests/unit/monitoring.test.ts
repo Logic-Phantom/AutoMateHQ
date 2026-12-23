@@ -78,6 +78,22 @@ describe('상태 판정', () => {
     expect(c.reasons.map((r) => r.code)).toContain('MISSED_RUN');
   });
 
+  it('GitHub 기록을 아직 가져오지 못한 회차는 미실행으로 보지 않고, 가져온 뒤에도 없으면 알린다', () => {
+    // 2026-12-23: 07시에 정상 실행됐는데 HQ 가 멈췄다 09:00에 깨어나 수집 전에 판정 → 가짜 장애 4건
+    const runs = [run(1, 'success', '2026-11-14T22:05:00Z')];
+    const codes = (over: Partial<SignalInput>) => classify(input({ runs, ...over })).reasons.map((r) => r.code);
+    expect(codes({ lastSyncedAt: '2026-11-15T19:00:00Z' })).not.toContain('MISSED_RUN');
+    expect(codes({ lastSyncedAt: null })).not.toContain('MISSED_RUN');
+    expect(codes({ lastSyncedAt: '2026-11-15T22:59:00Z' })).not.toContain('MISSED_RUN'); // 유예(08:00) 전 수집
+    expect(codes({ lastSyncedAt: '2026-11-15T23:10:00Z' })).toContain('MISSED_RUN');
+    // 어제 회차의 누락은 오늘 수집을 기다리는 동안에도 유지된다(닫혔다 다시 열리지 않게)
+    expect(codes({ lastSyncedAt: '2026-11-15T19:00:00Z', runs: [run(1, 'success', '2026-11-13T22:05:00Z')] })).toContain('MISSED_RUN');
+    // 수집 자체가 실패하면 수집 오류로만 알린다
+    const failed = codes({ lastSyncedAt: '2026-11-15T23:50:00Z', lastSyncErrorCode: 'NETWORK_ERROR' });
+    expect(failed).toContain('COLLECTION_ERROR');
+    expect(failed).not.toContain('MISSED_RUN');
+  });
+
   it('유예 시간 안이면 아직 미실행으로 보지 않는다', () => {
     const c = classify(input({ now: new Date('2026-11-15T22:30:00Z'), runs: [run(1, 'success', '2026-11-14T22:05:00Z')] }));
     expect(c.reasons.map((r) => r.code)).not.toContain('MISSED_RUN');

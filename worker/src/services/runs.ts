@@ -68,7 +68,20 @@ export function upsertRunStmt(db: Db, r: RunUpsert, now: Date): DbStatement {
               AND excluded.run_attempt <= runs.run_attempt THEN runs.safe_error_message
          ELSE excluded.safe_error_message END,
        metrics_json = CASE WHEN excluded.metrics_json = '{}' THEN runs.metrics_json ELSE excluded.metrics_json END,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at
+     -- 바뀐 것이 없으면 쓰지 않는다. 동기화마다 같은 실행 15건을 다시 써서 하루 2.3만 행(D1 무료 한도 10만 행의 1/4)을 썼다
+     WHERE excluded.status IS NOT runs.status OR excluded.run_attempt > runs.run_attempt
+        OR (excluded.completed_at IS NOT NULL AND excluded.completed_at IS NOT runs.completed_at)
+        OR (runs.started_at IS NULL AND excluded.started_at IS NOT NULL)
+        OR (excluded.stage IS NOT NULL AND excluded.stage IS NOT runs.stage)
+        OR (excluded.trigger_type IS NOT NULL AND excluded.trigger_type IS NOT runs.trigger_type)
+        OR (excluded.workflow_name IS NOT NULL AND excluded.workflow_name IS NOT runs.workflow_name)
+        OR (excluded.branch IS NOT NULL AND excluded.branch IS NOT runs.branch)
+        OR (excluded.commit_sha IS NOT NULL AND excluded.commit_sha IS NOT runs.commit_sha)
+        OR (excluded.external_url IS NOT NULL AND excluded.external_url IS NOT runs.external_url)
+        OR (excluded.summary IS NOT NULL AND excluded.summary IS NOT runs.summary)
+        OR excluded.error_code IS NOT runs.error_code OR excluded.safe_error_message IS NOT runs.safe_error_message
+        OR (excluded.metrics_json <> '{}' AND excluded.metrics_json IS NOT runs.metrics_json)`,
     r.projectId,
     r.sourceId,
     r.sourceType,

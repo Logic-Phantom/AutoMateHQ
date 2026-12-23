@@ -9,9 +9,14 @@ export const MIN_DURATION_SAMPLES = 5;
 export const DURATION_SPIKE_RATIO = 2;
 /** 이 배수 이상이고 절대 증가량도 크면 심각 */
 export const DURATION_CRITICAL_RATIO = 4;
-/** 짧은 작업의 몇십 초 차이를 이상으로 보지 않는다 */
-export const MIN_DURATION_DELTA_SECONDS = 120;
-/** 전체 중앙값의 이 배수 이상(+MIN_DURATION_DELTA_SECONDS)이면 ‘할 일 없음’이 아니라 실제로 작업한 실행으로 본다 */
+/** ‘할 일 없음’으로 바로 끝난 실행과 실제로 작업한 실행을 나누는 최소 차이 */
+export const WORK_RUN_DELTA_SECONDS = 120;
+/**
+ * 이보다 적게 늘어난 것은 이상으로 보지 않는다. 몇십 초 만에 끝나는 실행이 많은 워크플로는 3분짜리 정상 작업도 몇 배가 된다
+ * (2026-12-23 IssueFlow: 실제로 글을 만든 3분 17초 실행이 ‘평소의 3.8배’로 올라옴).
+ */
+export const MIN_DURATION_DELTA_SECONDS = 300;
+/** 전체 중앙값의 이 배수 이상(+WORK_RUN_DELTA_SECONDS)이면 ‘할 일 없음’이 아니라 실제로 작업한 실행으로 본다 */
 export const WORK_RUN_RATIO = 4;
 /** 실제 작업 실행이 전체의 이 비율 이상일 때만 따로 비교한다(드문 이상치 몇 건이 기준이 되지 않게) */
 export const WORK_RUN_MIN_SHARE = 0.1;
@@ -54,7 +59,7 @@ export function percentileOf(values: number[], p: number): number | null {
 export function comparableDurations(values: number[]): number[] {
   const med = medianOf(values);
   if (med === null || med <= 0) return values;
-  const work = values.filter((v) => v >= med * WORK_RUN_RATIO && v - med >= MIN_DURATION_DELTA_SECONDS);
+  const work = values.filter((v) => v >= med * WORK_RUN_RATIO && v - med >= WORK_RUN_DELTA_SECONDS);
   return work.length >= MIN_DURATION_SAMPLES && work.length >= values.length * WORK_RUN_MIN_SHARE ? work : values;
 }
 

@@ -40,7 +40,7 @@ describe('랭 읽기 스냅샷', () => {
     const text = await res.clone().text();
     const { data } = await body(res);
     expect(data.projects).toEqual([{ id, name: '릴스 자동 게시', status: 'UNKNOWN', href: `/projects/${id}` }]);
-    expect(data.openIncidents).toEqual([{ id: expect.any(Number), title: '업로드 재시도 중', severity: 'warning', since: NOW }]);
+    expect(data.openIncidents).toEqual([{ id: expect.any(Number), title: '업로드 재시도 중', severity: 'warning', since: NOW, projectId: id, projectName: '릴스 자동 게시' }]);
     expect(data.recentPublications[0]).toMatchObject({ channel: 'instagram', title: '어제 릴스', status: 'published', href: 'https://example.test/p/1' });
     expect(text).not.toContain('ENCRYPTED-VALUE');
     expect(text).not.toContain(SECRET);
