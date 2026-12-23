@@ -9,6 +9,7 @@ import { redact } from '../../security/redact';
  */
 export const GITHUB_API = 'https://api.github.com';
 export const GITHUB_API_VERSION = '2022-11-28';
+const LOG_TAIL_BYTES = 300_000;
 
 export class GithubApiError extends Error {
   constructor(
@@ -147,6 +148,37 @@ export class GithubClient {
         jobs: { id: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null; html_url: string; steps?: { name: string; status: string; conclusion: string | null; number: number }[] }[];
       }>('GET', `/repos/${enc(owner)}/${enc(repo)}/actions/runs/${enc(String(runId))}/jobs?per_page=30`)
     ).data.jobs;
+  }
+
+  /**
+   * job 로그의 끝부분. GitHub가 짧게 쓰는 저장소 주소로 넘겨주며, 그 주소에는 토큰을 보내지 않는다.
+   * 보통 100KB 이하라 통째로 받고, 크면 끝의 LOG_TAIL_BYTES만 다시 받는다.
+   */
+  async getJobLogTail(owner: string, repo: string, jobId: number): Promise<string> {
+    const get = async (url: string, headers: Record<string, string>) => {
+      try {
+        return await this.fetchFn(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+      } catch (err) {
+        throw new GithubApiError('NETWORK_ERROR', null, `GitHub 연결 실패: ${redact((err as Error).message ?? '')}`);
+      }
+    };
+    const res = await get(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/actions/jobs/${jobId}/logs`, {
+      Authorization: `Bearer ${this.token}`,
+      'X-GitHub-Api-Version': GITHUB_API_VERSION,
+      'User-Agent': 'AI-Automation-HQ',
+    });
+    const location = res.headers.get('location');
+    if (res.status !== 302 || !location?.startsWith('https://'))
+      throw classifyGithubError(res.status, res.headers, res.ok ? '' : await res.text());
+    let log = await get(location, {});
+    const size = Number(log.headers.get('content-length') ?? 0);
+    if (log.ok && size > LOG_TAIL_BYTES) {
+      await log.body?.cancel();
+      log = await get(location, { Range: `bytes=${size - LOG_TAIL_BYTES}-` });
+      if (log.ok && log.status !== 206) throw new GithubApiError('UPSTREAM_ERROR', log.status, 'GitHub 로그 일부 받기 실패');
+    }
+    if (!log.ok) throw new GithubApiError('UPSTREAM_ERROR', log.status, `GitHub 로그 저장소 오류(${log.status})`);
+    return log.text();
   }
 
   async listCommits(owner: string, repo: string, opts: { branch?: string | null; since?: string; perPage?: number } = {}) {
