@@ -110,6 +110,13 @@ export { MIN_DURATION_SAMPLES, DURATION_SPIKE_RATIO, DURATION_CRITICAL_RATIO, MI
  * 중앙값이 0분대라 3분짜리 정상 실행도 4배를 넘는다(2026-12-03 청약·고정비 오탐)
  */
 export const DURATION_CRITICAL_DELTA_SECONDS = 600;
+/** 최근 5회 중앙값이 이전 중앙값의 이 배수 이상이면 실행 시간 증가 추세 */
+export const DURATION_TREND_RATIO = 1.5;
+/**
+ * 최근 5회 중 이만큼은 실제로 느려야 ‘계속 늘고 있다’고 본다. ‘할 일 없음’(50초)과 실제 작업(3분)이 섞인 워크플로는
+ * 최근 5회에 작업 실행이 3번만 들어가도 중앙값이 통째로 바뀐다(2026-12-28~29 IssueFlow: [184, 53, 48, 170, 280]초가 ‘55초 → 3분’으로 두 번 올라옴).
+ */
+export const DURATION_TREND_MIN_SLOW_RUNS = 4;
 /** 반복 실패 뒤 최신 완료 실행이 이만큼 연달아 성공하면 복구로 보고 반복 실패를 올리지 않는다 */
 export const FAILURE_RECOVERY_SUCCESSES = 2;
 /** 반복 누락은 ‘지금’의 문제일 때만 알린다. 마지막 누락이 이보다 오래됐으면(이후 계속 정상) 올리지 않는다 */
@@ -223,7 +230,8 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
       const rm = median(recent)!;
       const om = median(older)!;
       const tr = om > 0 ? rm / om : 0;
-      if (om > 0 && tr >= 1.5 && rm - om >= 60) {
+      const slow = recent.filter((d) => d >= om * DURATION_TREND_RATIO).length;
+      if (om > 0 && tr >= DURATION_TREND_RATIO && rm - om >= 60 && slow >= DURATION_TREND_MIN_SLOW_RUNS) {
         out.push({
           type: 'DURATION_TREND',
           scope,
@@ -237,6 +245,7 @@ function durationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
             recentSamples: recent.length,
             baselineSamples: older.length,
             recentMedian: rm,
+            slowRuns: slow,
             baselineMedian: om,
             ratio: round1(tr),
           },
@@ -638,7 +647,7 @@ export function detectAnomalies(input: DetectorInput): { anomalies: DetectedAnom
 /** 문서·화면용: 유형별 기준 설명 */
 export const DETECTION_RULES: Record<AnomalyType, string> = {
   DURATION_SPIKE: `최근 실행 시간 ≥ 이전 표본(최소 ${MIN_DURATION_SAMPLES}회, 30일) 중앙값의 ${DURATION_SPIKE_RATIO}배이면서 P95 초과·${MIN_DURATION_DELTA_SECONDS / 60}분 이상 차이. ${DURATION_CRITICAL_RATIO}배 이상이면 심각(로컬 Heartbeat가 실제 작업 시간 metrics.activeSeconds를 보내지 않으면 잠자기 시간이 섞일 수 있어 주의까지만)`,
-  DURATION_TREND: '최근 5회 중앙값 ≥ 그 이전 중앙값의 1.5배(1분 이상 차이). 2배 이상이면 주의',
+  DURATION_TREND: `최근 5회 중앙값 ≥ 그 이전 중앙값의 ${DURATION_TREND_RATIO}배(1분 이상 차이)이고 5회 중 ${DURATION_TREND_MIN_SLOW_RUNS}회 이상이 그만큼 느림. 2배 이상이면 주의`,
   FAILURE_BURST: `완료 실행 ${MIN_COMPLETED_RUNS}회 이상에서 최근 5회 중 3회 이상 실패(주의), 연속 3회 이상 실패(심각)`,
   FAILURE_RATE_SPIKE: '최근 7일 실패율 ≥ 30%이고 8~30일 기준 실패율의 2배+10%p 이상(각 5회 이상)',
   SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐(이전 회차가 없으면 지연 중앙값이 유예의 ${DELAY_NO_BASELINE_GRACE_RATIO * 100}% 이상)`,
