@@ -11,11 +11,12 @@ import { FilterTabs } from '@/components/ops';
 import { platformLabel, PublicationStateBadge } from '@/components/publications';
 import { CHART, Legend, SegmentedBar } from '@/components/charts';
 
-type StageFilter = 'all' | 'scheduled' | 'published' | 'check' | 'failed';
+type StageFilter = 'all' | 'scheduled' | 'published' | 'check' | 'uncheckable' | 'failed';
 const STAGE_STATES: Record<Exclude<StageFilter, 'all'>, PublicationState[]> = {
   scheduled: ['scheduled', 'progress'],
   published: ['verified', 'reported'],
-  check: ['awaiting', 'unknown', 'missing', 'unconfirmed'],
+  check: ['awaiting', 'missing', 'unconfirmed'],
+  uncheckable: ['unknown'],
   failed: ['failed', 'blocked'],
 };
 const stateOf = (p: PublicationDto) => publicationState(p, Date.now());
@@ -60,6 +61,7 @@ export function PublicationsPage() {
               { value: 'scheduled', label: '예약·진행' },
               { value: 'published', label: '게시됨' },
               { value: 'check', label: '확인 필요' },
+              { value: 'uncheckable', label: '확인 불가' },
               { value: 'failed', label: '실패·보류' },
             ]}
           />
@@ -172,9 +174,10 @@ function PublicationSummary({ items }: { items: PublicationDto[] }) {
   const parts = [
     { key: 'verified', label: PUBLICATION_STATE_LABEL.verified, color: CHART.good, value: n('verified') },
     { key: 'reported', label: PUBLICATION_STATE_LABEL.reported, color: CHART.series1, value: n('reported') },
-    { key: 'check', label: '확인 필요', color: CHART.warning, value: n('awaiting', 'unknown', 'missing', 'unconfirmed') },
+    { key: 'check', label: '확인 필요', color: CHART.warning, value: n(...STAGE_STATES.check) },
     { key: 'scheduled', label: '예약·진행', color: CHART.neutral, value: n('scheduled', 'progress') },
     { key: 'failed', label: '실패·보류', color: CHART.critical, value: n('failed', 'blocked') },
+    { key: 'uncheckable', label: '확인 불가', color: CHART.inkMute, value: n(...STAGE_STATES.uncheckable) },
   ];
   return (
     <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_1.4fr]">

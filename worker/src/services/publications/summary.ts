@@ -65,8 +65,10 @@ export interface PublicationCounts {
   published: number;
   /** 그중 HQ가 플랫폼에서 직접 확인한 글 */
   verified: number;
-  /** 올라갔는지 아직 모르는 글(결과 대기·확인 방법 없음·플랫폼에서 안 보임) */
+  /** 올라갔는지 아직 모르고 살펴볼 글(결과 대기·플랫폼에서 안 보임) */
   unconfirmed: number;
+  /** 예약 시각은 지났지만 확인할 방법이 없는 글. 기다려도 바뀌지 않으므로 unconfirmed와 따로 센다 */
+  uncheckable: number;
   scheduled: number;
   failed: number;
 }
@@ -75,7 +77,8 @@ export function countPublications(items: Pick<PublicationBrief, 'state'>[]): Pub
   return {
     published: n('verified', 'reported'),
     verified: n('verified'),
-    unconfirmed: n('awaiting', 'unknown', 'missing', 'unconfirmed'),
+    unconfirmed: n('awaiting', 'missing', 'unconfirmed'),
+    uncheckable: n('unknown'),
     scheduled: n('scheduled'),
     failed: n('failed'),
   };

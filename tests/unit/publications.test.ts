@@ -347,7 +347,7 @@ describe('건강 점수', () => {
 describe('아침 보고서', () => {
   const ops = (publications?: object, over: object = {}) =>
     ({ yesterdayIncidents: { count: 0, titles: [] }, newAnomalies: { count: 0, critical: 0, titles: [] }, pendingRecoveries: 0, healthDrops: [], expiring: [], ...(publications ? { publications } : {}), ...over }) as never;
-  const counts = (o: object) => ({ published: 0, verified: 0, unconfirmed: 0, scheduled: 0, failed: 0, attention: [], ...o });
+  const counts = (o: object) => ({ published: 0, verified: 0, unconfirmed: 0, uncheckable: 0, scheduled: 0, failed: 0, attention: [], ...o });
   const render = (o: never) =>
     renderKakaoMessages(buildDailyReport([], { reportDate: '2026-12-29', now: NOW, timezone: TZ, globalIssues: [], isSample: false, ops: o }), NOW)[0]!;
 
@@ -355,6 +355,8 @@ describe('아침 보고서', () => {
     expect(publicationLine(undefined)).toBeNull();
     expect(publicationLine(ops())).toBeNull();
     expect(publicationLine(ops(counts({ scheduled: 3 })))).toBeNull();
+    expect(publicationLine(ops(counts({ uncheckable: 1 })))).toBeNull();
+    expect(publicationLine(ops(counts({ published: 4, uncheckable: 1 })))).toBe('📮 게시 4');
     expect(publicationLine(ops(counts({ published: 4, verified: 1, unconfirmed: 1, failed: 1 })))).toBe('📮 게시 4 · 확인 전 1 · 실패 1');
     expect(render(ops())).not.toContain('📮');
   });

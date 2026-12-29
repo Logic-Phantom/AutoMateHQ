@@ -167,6 +167,7 @@ export interface DailyReportDto {
       published: number;
       verified: number;
       unconfirmed: number;
+      uncheckable: number;
       scheduled: number;
       failed: number;
       attention: { name: string; title: string | null; state: PublicationState; reason: string | null }[];
