@@ -170,6 +170,18 @@ describe('이상 징후 판정', () => {
     expect(rare?.title).toContain('중앙값 15초');
   });
 
+  it('짧은 점검 실행과 실제 작업이 섞인 것만으로는 증가 추세로 보지 않는다(IssueFlow 2026-12-29 오탐)', () => {
+    const trend = (recent: number[]) => {
+      const older = Array.from({ length: 24 }, (_, i) => runAt(3 + i, 'success', i % 3 === 0 ? 180 : 50 + (i % 5)));
+      const runs = [...recent.map((sec, i) => runAt(0.1 + i * 0.4, 'success', sec)), ...older];
+      return detectAnomalies(input(runs)).anomalies.find((a) => a.type === 'DURATION_TREND');
+    };
+    expect(trend([184, 53, 48, 170, 280])).toBeUndefined();
+    // 최근 실행이 대부분 느려졌으면 그대로 잡는다(한 번 빨리 끝난 실행이 섞여도)
+    expect(trend([184, 170, 53, 190, 280])?.severity).toBe('WARNING');
+    expect(trend([184, 170, 175, 190, 280])?.evidence.slowRuns).toBe(5);
+  });
+
   it('취소·건너뜀·진행 중은 실패율에 넣지 않는다(수집 오류도 run이 아니므로 제외)', () => {
     const runs = [
       runAt(0.1, 'cancelled'),
