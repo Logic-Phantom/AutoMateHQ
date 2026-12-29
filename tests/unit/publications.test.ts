@@ -6,7 +6,7 @@ import { detectAnomalies, PUBLICATION_GAP_HOURS, type DetectorInput, type Detect
 import { computeHealth } from '../../worker/src/services/health/score';
 import {
   imjrPostAt,
-  parseFactbokRuns,
+  parseFactbokLog,
   parseHaruHistory,
   parseImjrJobs,
   parseIssueflowLog,
@@ -200,26 +200,6 @@ describe('저장소 기록 읽기', () => {
     expect(JSON.stringify(out)).not.toContain('본문');
   });
 
-  it('팩폭AI: 첫 게시 줄이 게시 시각이고, 건너뜀은 세지 않으며, 막혔다가 성공하면 게시로 남는다', () => {
-    const line = (at: string, id: string, message: string, over: object = {}) =>
-      JSON.stringify({ at, content_id: id, date: id.slice(0, 10), kind: 'card', media_id: '181', message, output: 'reels', ...over });
-    const out = parseFactbokRuns(
-      [
-        line('2026-12-15T22:03:59+00:00', '2026-12-16-small_spend', 'BLOCKED: 2026-12-16: {"error":{"fbtrace_id":"SECRET"}}', { media_id: null }),
-        line('2026-12-15T23:49:55+00:00', '2026-12-16-small_spend', 'PUBLISHED: 2026-12-16 small_spend'),
-        line('2026-12-16T03:00:00+00:00', '2026-12-16-small_spend', 'SKIP: 이미 게시됨'),
-        line('2026-12-28T22:01:28+00:00', '2026-12-29-todo_overload', 'BLOCKED: x', { media_id: null }),
-        line('2026-12-28T22:05:28+00:00', '2026-12-29-event', 'PUBLISHED: x', { kind: 'card_event' }),
-        '{"at": "2026-12-2',
-      ].join('\n') + '\n',
-      ctx,
-    );
-    expect(out).toEqual([
-      { contentKey: '2026-12-16-small_spend', title: 'small spend · 릴스', status: 'published', at: '2026-12-15T23:49:55.000Z', publishedAt: '2026-12-15T23:49:55.000Z', platformPostId: '181' },
-      { contentKey: '2026-12-29-todo_overload', title: 'todo overload · 릴스', status: 'failed', at: '2026-12-28T22:01:28.000Z', errorCode: 'BLOCKED' },
-    ]);
-  });
-
   const T = '2026-12-28T22:01:23.9190446Z ';
   it('이슈플로우 로그: 실제로 올린 줄만 게시로 읽는다', () => {
     const log = (result: string) =>
@@ -240,6 +220,19 @@ describe('저장소 기록 읽기', () => {
     // 스크립트 원문이나 다른 글 속에 적힌 같은 글자는 결과가 아니다
     expect(parseIssueflowLog(`${T}  echo 9~10. 게시 결과: PUBLISHED 1 https://www.threads.com/x — y\n`, ctx)).toBeNull();
     expect(parseIssueflowLog('', ctx)).toBeNull();
+  });
+
+  it('팩폭AI 로그: 게시·실패 줄만 읽고 오류 원문은 가져오지 않는다', () => {
+    const published = `${T}PUBLISHED: 2026-12-29 todo_overload 릴스 choice_battle(A냐 B냐) → media 18217\r\n`;
+    const blocked = `${T}BLOCKED: 2026-12-29: {"error":{"fbtrace_id":"SECRET"}}\n`;
+    const at = '2026-12-28T22:01:23.919Z';
+    expect(parseFactbokLog(published)).toEqual({ contentKey: '2026-12-29', title: 'todo overload · 릴스', at, status: 'published', platformPostId: '18217' });
+    expect(parseFactbokLog(`${T}PUBLISHED: 2026-12-29 small_spend 5장 → media 18 (label)\n`)?.title).toBe('small spend · 카드뉴스');
+    expect(parseFactbokLog(blocked)).toEqual({ contentKey: '2026-12-29', at, status: 'failed', errorCode: 'BLOCKED' });
+    expect(parseFactbokLog(published + blocked)?.status).toBe('published');
+    // 이미 올린 날의 예비 실행, 스크립트 원문, 다른 요약 속의 글자는 게시가 아니다
+    expect(parseFactbokLog(`${T}SKIP: 오늘(2026-12-29) 카드는 이미 게시됨 (media 18217)\n`)).toBeNull();
+    expect(parseFactbokLog(`${T}  echo PUBLISHED: 2026-12-29 a 릴스 → media 1\n${T}| daily | 마지막: PUBLISHED @ 2026-12-29T01:59:26+00:00 |\n`)).toBeNull();
   });
 
   it('기묘한 기록 로그: 공개된 업로드만 게시로 읽는다', () => {

@@ -54,12 +54,13 @@ HQ는 GitHub 읽기 권한으로 각 저장소가 이미 남기는 기록을 읽
 |---|---|---|---|---|
 | ImJR | TikTok | `state` 브랜치 `animal_video_jobs.json` | 예약·게시·보류·실패 | 불가(보고만) |
 | haru-discovery | Facebook | `state` 브랜치 `history.json` | 예약(7일 뒤까지)·게시 표시 | 불가(보고만) |
-| FactBokAI | Instagram | `state` 브랜치 `data/runs.jsonl` | 게시·실패 | 불가(보고만) |
+| FactBokAI | Instagram | 실행 로그의 `PUBLISHED:`·`BLOCKED:`·`PUBLISH_FAILED:` 줄 | 게시·실패 | 불가(보고만) |
 | IssueFlow- | Threads | 실행 로그의 `9~10. 게시 결과:` 줄 | 게시·실패·보류 | 불가(보고만) |
 | StrangeRecords | YouTube | 실행 로그의 `OPS_SUMMARY_JSON` 줄 | 게시·예약·비공개·실패 | **가능**(공개 oEmbed 주소, 키 불필요) |
 
 - 파일은 ETag로 조회해 바뀌지 않았으면 본문을 받지 않는다. 로그는 실행 요약을 읽으려고 이미 받는 것을 함께 쓴다. 제목·상태·시각·주소·오류 코드만 저장하고 본문은 저장하지 않는다.
-- 로그로 읽는 두 저장소는 새 실행부터 쌓인다. 지난 실행은 거슬러 읽지 않는다.
+- 파일로 읽는 두 저장소는 공개라 토큰 권한이 더 필요 없다. 비공개 저장소의 파일은 토큰에 `Contents: Read`가 있어야 하므로 FactBokAI·StrangeRecords는 이미 읽는 실행 로그만 쓴다.
+- 로그로 읽는 세 저장소는 새 실행부터 쌓인다. 지난 실행은 거슬러 읽지 않는다.
 - 파일을 못 읽거나 형식이 달라지면 프로젝트 상세의 ‘게시 기록’에 이유가 나온다. 동기화·연동 상태·프로젝트 판정은 바뀌지 않는다.
 - 각 저장소가 기록 형식을 바꾸면 `sources.ts`의 해당 함수도 고쳐야 한다.
 

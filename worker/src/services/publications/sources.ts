@@ -169,36 +169,6 @@ export function parseHaruHistory(raw: string, ctx: ParseContext): SourceRecord[]
   });
 }
 
-// ---------------- 팩폭AI(FactBokAI) → Instagram ----------------
-/** 하루에 여러 번 돌며 한 줄씩 쌓인다. 뒤쪽만 읽으면 충분하다. */
-const FACTBOK_TAIL_LINES = 200;
-export function parseFactbokRuns(raw: string, ctx: ParseContext): SourceRecord[] {
-  const { from } = windowOf(ctx);
-  const out = new Map<string, SourceRecord>();
-  for (const line of raw.split('\n').slice(-FACTBOK_TAIL_LINES - 1)) {
-    let r: unknown;
-    try {
-      r = line.trim() ? JSON.parse(line) : null;
-    } catch {
-      continue; // 쓰다 만 줄
-    }
-    if (!isObj(r) || r.kind !== 'card') continue;
-    const key = text(r.content_id, 100);
-    const date = text(r.date, 10);
-    const at = iso(r.at);
-    if (!key || !date || !DATE.test(date) || date < from || !at) continue;
-    if (out.get(key)?.status === 'published') continue; // 먼저 올라간 기록이 진짜 게시 시각이다
-    const outcome = /^([A-Z_]{3,40}):/.exec(typeof r.message === 'string' ? r.message : '')?.[1];
-    const title = `${key.replace(/^\d{4}-\d\d-\d\d-/, '').replaceAll('_', ' ')}${r.output === 'reels' ? ' · 릴스' : ' · 카드뉴스'}`;
-    if (outcome === 'PUBLISHED')
-      out.set(key, { contentKey: key, title, status: 'published', at, publishedAt: at, platformPostId: text(r.media_id, 100) });
-    else if (outcome && ['BLOCKED', 'ACCOUNT_BLOCKED', 'PUBLISH_FAILED', 'FAILED'].includes(outcome))
-      out.set(key, { contentKey: key, title, status: 'failed', at, errorCode: outcome });
-    // SKIP(이미 게시됨)은 새 게시가 아니므로 세지 않는다
-  }
-  return [...out.values()];
-}
-
 // ---------------- 로그에서 읽는 저장소 ----------------
 /** 줄 앞에는 GitHub가 붙인 시각만 허용한다(스크립트 원문에 적힌 같은 글자와 구분). */
 const GH_TIME = String.raw`^\uFEFF?(\d{4}-\d\d-\d\dT[\d:.]+Z) `;
@@ -243,6 +213,28 @@ export function parseIssueflowLog(log: string, ctx: ParseContext): SourceRecord 
   }
 }
 
+/**
+ * 팩폭AI(FactBokAI) → Instagram. "PUBLISHED: 2026-12-29 todo_overload 릴스 … → media <ID>" / "BLOCKED: 2026-12-29: …"
+ * 비공개 저장소라 state 파일을 읽으려면 토큰에 Contents 권한이 더 필요하다. 이미 읽는 실행 로그만 쓴다.
+ */
+export function parseFactbokLog(log: string): SourceRecord | null {
+  const day = String.raw`(\d{4}-\d\d-\d\d)`;
+  const ok = lastMatch(log, new RegExp(String.raw`${GH_TIME}PUBLISHED: ${day} ([a-z0-9_]+) (.*)→ media (\d+)`, 'gm'));
+  const m = ok ?? lastMatch(log, new RegExp(String.raw`${GH_TIME}(BLOCKED|ACCOUNT_BLOCKED|PUBLISH_FAILED|FAILED): ${day}: `, 'gm'));
+  const at = iso(m?.[1]);
+  if (!m || !at) return null; // SKIP(이미 게시됨)은 새 게시가 아니다
+  // 하루 1개만 올리는 저장소다. 실패 줄에는 콘텐츠 이름이 없어 날짜로 묶어야 재시도가 같은 기록이 된다
+  if (!ok) return { contentKey: m[3]!, at, status: 'failed', errorCode: m[2]! };
+  const kind = /^릴스/.test(ok[4]!) ? ' · 릴스' : /^\d+장/.test(ok[4]!) ? ' · 카드뉴스' : '';
+  return {
+    contentKey: ok[2]!,
+    title: text(`${ok[3]!.replaceAll('_', ' ')}${kind}`),
+    at,
+    status: 'published',
+    platformPostId: text(ok[5], 100),
+  };
+}
+
 /** 기묘한 기록(StrangeRecords) → YouTube. 실행이 남긴 OPS_SUMMARY_JSON 한 줄 */
 export function parseStrangeRecordsLog(log: string): SourceRecord | null {
   const m = lastMatch(log, new RegExp(String.raw`${GH_TIME}OPS_SUMMARY_JSON=(\{.*)$`, 'gm'));
@@ -284,7 +276,7 @@ export function youtubeId(url: string | null | undefined): string | null {
 export const PUBLICATION_SOURCES: Record<string, FileSource | LogSource> = {
   ImJR: { kind: 'file', platform: 'tiktok', path: 'animal_video_jobs.json', ref: 'state', parse: parseImjrJobs },
   'haru-discovery': { kind: 'file', platform: 'facebook', path: 'history.json', ref: 'state', parse: parseHaruHistory },
-  FactBokAI: { kind: 'file', platform: 'instagram', path: 'data/runs.jsonl', ref: 'state', parse: parseFactbokRuns },
+  FactBokAI: { kind: 'log', platform: 'instagram', parse: parseFactbokLog },
   'IssueFlow-': { kind: 'log', platform: 'threads', parse: parseIssueflowLog },
   StrangeRecords: { kind: 'log', platform: 'youtube', parse: parseStrangeRecordsLog },
 };
