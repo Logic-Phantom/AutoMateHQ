@@ -67,6 +67,23 @@ test.describe('AI 운영 흐름(샘플 모드)', () => {
     await expect(page.getByText('Claude Routine').first()).toBeVisible();
   });
 
+  test('콘텐츠 게시: 예약·보고·실제 확인을 구분하고, 확인하지 못한 이유를 보여 준다', async ({ page }) => {
+    await goTo(page, '운영', '콘텐츠 게시');
+    await expect(page.getByRole('row', { name: /어제의 기묘한 기록.*실제 게시 확인/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /어제의 스레드 글.*게시 완료 보고됨/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /내일 예약 글.*예약됨/ })).toBeVisible();
+    // 예약 시각이 지났다고 게시된 것으로 치지 않는다
+    await page.getByRole('tablist', { name: '게시 상태 필터' }).getByRole('tab', { name: '게시됨' }).click();
+    await expect(page.getByRole('row', { name: /오늘 예약 글/ })).toHaveCount(0);
+    await page.getByRole('tablist', { name: '게시 상태 필터' }).getByRole('tab', { name: '확인 필요' }).click();
+    await page.getByRole('button', { name: /오늘 예약 글 단계 보기/ }).click();
+    await expect(page.getByRole('dialog').getByText('직접 확인해 주세요', { exact: false })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.goto('/projects/5');
+    await expect(page.getByRole('heading', { name: '게시 기록' })).toBeVisible();
+    await expect(page.getByText('예약 시각 지남 · 확인 불가')).toBeVisible();
+  });
+
   test('복구 Runbook 목록', async ({ page }) => {
     await goTo(page, '운영', '복구 Runbook');
     await expect(page.getByRole('heading', { name: '복구 Runbook' })).toBeVisible();

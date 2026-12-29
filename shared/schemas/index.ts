@@ -115,6 +115,10 @@ export const publicationEventSchema = z.object({
   errorCode: z.string().trim().max(60).optional(),
   message: z.string().trim().max(500).optional(),
   retried: z.boolean().optional(),
+  /** 플랫폼에 예약한 시각. 게시 완료 시각이 아니다(4.0, 선택) */
+  scheduledAt: z.string().datetime({ offset: true }).optional(),
+  /** 실제로 올라간 시각. 생략하면 HQ가 보고를 받은 시각을 쓴다(4.0, 선택) */
+  publishedAt: z.string().datetime({ offset: true }).optional(),
   metrics: metricsSchema.optional(),
 });
 export type PublicationEvent = z.infer<typeof publicationEventSchema>;

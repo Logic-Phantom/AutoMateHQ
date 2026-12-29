@@ -93,7 +93,11 @@ describe('동기화와 대시보드', () => {
     expect(blob.headers.authorization).toBeUndefined();
     const before = t.mock.calls.length;
     await t.sync();
-    expect(t.mock.calls.length - before).toBe(1); // 실행 목록만
+    // 실행 목록과 게시 기록 파일만. 작업 목록·로그는 다시 받지 않는다
+    expect(t.mock.calls.slice(before).map((c) => new URL(c.url).pathname)).toEqual([
+      expect.stringMatching(/\/runs$/),
+      '/repos/Logic-Phantom/haru-discovery/contents/history.json',
+    ]);
     expect(t.stored().state).toBe('ok'); // 같은 실행을 다시 동기화해도 지워지지 않는다
     expect(await t.card()).toMatchObject({ state: 'ok', runsToday: 1, flags: [], latest: { status: 'PASS' } });
   });

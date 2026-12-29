@@ -80,6 +80,9 @@ export const PUBLICATION_STAGES = [
   'published',
   'failed',
   'verification_pending',
+  // 4.0: 예약은 게시가 아니다. blocked는 검수 보류·취소처럼 일부러 올리지 않은 것
+  'scheduled',
+  'blocked',
 ] as const;
 export type PublicationStage = (typeof PUBLICATION_STAGES)[number];
 export const PUBLICATION_STAGE_LABEL: Record<PublicationStage, string> = {
@@ -90,9 +93,19 @@ export const PUBLICATION_STAGE_LABEL: Record<PublicationStage, string> = {
   published: '게시 완료 보고됨',
   failed: '실패',
   verification_pending: '게시 확인 대기',
+  scheduled: '예약됨',
+  blocked: '보류·취소',
 };
-export const PLATFORMS = ['youtube', 'instagram', 'other'] as const;
+export const PLATFORMS = ['youtube', 'instagram', 'threads', 'tiktok', 'facebook', 'other'] as const;
 export type Platform = (typeof PLATFORMS)[number];
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  threads: 'Threads',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  other: '기타',
+};
 
 /** 게시 확인 출처. heartbeat 보고와 공식 API 검증을 절대 같은 것으로 취급하지 않는다. */
 export const VERIFICATION_SOURCES = ['heartbeat_reported', 'official_api_verified', 'unverified'] as const;

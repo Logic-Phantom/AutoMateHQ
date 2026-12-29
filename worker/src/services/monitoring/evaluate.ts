@@ -45,7 +45,8 @@ export async function evaluateAll(db: Db, now: Date, opts: { persist: boolean } 
     ),
     all<{ project_id: number; status: string; platform: string; title: string | null; updated_at: string; error_code: string | null }>(
       db,
-      `SELECT project_id, status, platform, title, updated_at, error_code FROM publications WHERE updated_at >= ? ORDER BY updated_at DESC`,
+      `SELECT project_id, status, platform, title, updated_at, error_code FROM publications
+       WHERE updated_at >= ? AND status != 'blocked' ORDER BY updated_at DESC`, // 일부러 올리지 않은 글이 앞선 게시 실패를 가리지 않게 뺀다
       since,
     ),
     listOpenIncidents(db),

@@ -158,6 +158,6 @@ export async function handleHeartbeat(
     now,
   );
   await addRunEvent(db, runId, `heartbeat:${type}`, now, { status, stage: payload.stage, message: payload.message });
-  if (payload.publication) await recordPublicationEvent(db, project.id, payload.publication as PublicationEvent, now, 'heartbeat_reported');
+  if (payload.publication) await recordPublicationEvent(db, project.id, payload.publication as PublicationEvent, now, 'heartbeat_reported', payload.runId);
   return { eventId: runId, duplicate: false };
 }

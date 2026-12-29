@@ -25,8 +25,8 @@ Runbook 위험도 매핑: LOW → A1, MEDIUM → A2, HIGH → A4.
 | `anomaly.list` · `anomaly.inspect` | A0 | `listAnomalies`·`getAnomaly` | 데이터 |
 | `incident.list` · `incident.inspect` | A0 | `listOpenIncidents`·`toIncidentDto` | 데이터 |
 | `runbook.recommend` | A0 | `runbooksFor` | 데이터 |
-| `content.status` | A0 | 오늘 실행 + publications 단계 | Workflow 성공·게시 보고·API 검증을 따로 표시 |
-| `publication.list` · `publication.verify` | A0 | `listPublications` | 공식 API 검증 / 보고 / 미확인 / 실패 구분 |
+| `content.status` | A0 | 오늘 실행 + 오늘 게시·예약 | Workflow 성공·게시 보고·실제 확인을 따로 표시 |
+| `publication.list` · `publication.verify` | A0 | `listPublications` | 실제 확인 / 보고 / 미확인 / 실패 구분(새로 조회하지 않고 기록을 읽음) |
 | `incident.analyze` | A1 | `startAnalysis`(Routine 사용 시 승인) | 분석 기록 상태 |
 | `runbook.execute` | Runbook 위험도 | `executeRunbook(..., confirm:'EXECUTE')` | `runbook_executions.verification_status`(요청 수락 ≠ 복구) |
 | `routine.audit` · `routine.propose` | A1(외부 → 승인) | `startMaintenance` AUDIT·PROPOSE | `maintenance_jobs` 회신 |

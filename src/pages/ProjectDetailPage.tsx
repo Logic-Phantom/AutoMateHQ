@@ -2,21 +2,25 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Copy, KeyRound, PlugZap, Trash2 } from 'lucide-react';
-import { MAINTENANCE_MODE_LABEL, MAINTENANCE_MODES, RUN_STATUS_LABEL, SEVERITY_LABEL, type MaintenanceMode, type RunStatus } from '@shared/constants';
+import { MAINTENANCE_MODE_LABEL, MAINTENANCE_MODES, RUN_STATUS_LABEL, SEVERITY_LABEL, type MaintenanceMode, type Platform, type RunStatus } from '@shared/constants';
+import { PLATFORM_CHECK, PUBLICATION_ORIGIN_LABEL, type PublicationOrigin } from '@shared/publications';
 import type { ProjectInput } from '@shared/schemas';
 import { del, errorMessage, get, patch, post } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import type { IncidentDto, ProjectDto, RunRow } from '@/types/api';
+import type { IncidentDto, ProjectDto, PublicationDto, PublicationTrackingDto, RunRow } from '@/types/api';
 import { Badge, Button, EmptyState, ErrorBox, ExternalLink, Loading, Modal, Notice, PageHeader, Panel, runTone, StatusBadge, Table, Td } from '@/components/ui';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { RunDurationChart } from '@/components/RunDurationChart';
 import { ProjectHealthPanel } from '@/components/ProjectHealthPanel';
+import { platformLabel, PublicationLine, toLine } from '@/components/publications';
 
 interface Detail {
   project: ProjectDto;
   runs: RunRow[];
   incidents: IncidentDto[];
   heartbeat: { hint: string; createdAt: string } | null;
+  publications: PublicationDto[];
+  publicationTracking: PublicationTrackingDto | null;
 }
 
 interface TestResult {
@@ -63,7 +67,7 @@ export function ProjectDetailPage() {
 
   if (detail.isLoading) return <Loading />;
   if (detail.error) return <ErrorBox message={errorMessage(detail.error)} onRetry={() => void detail.refetch()} />;
-  const { project: p, runs, incidents, heartbeat } = detail.data!;
+  const { project: p, runs, incidents, heartbeat, publications, publicationTracking } = detail.data!;
   const origin = window.location.origin;
 
   return (
@@ -167,6 +171,8 @@ export function ProjectDetailPage() {
         </Panel>
       </div>
 
+      {(publicationTracking || publications.length > 0) && <PublicationPanel items={publications} tracking={publicationTracking} />}
+
       {p.isActive && <ProjectHealthPanel projectId={p.id} />}
 
       <Panel title="실행 소요 시간 추이" className="mt-4">
@@ -235,5 +241,42 @@ export function ProjectDetailPage() {
         {remove.error && <ErrorBox message={errorMessage(remove.error)} />}
       </Modal>
     </>
+  );
+}
+
+/** 이 프로젝트가 올린 글. 예약·보고·실제 확인을 구분하고, 확인하지 못하는 이유를 적는다. */
+function PublicationPanel({ items, tracking }: { items: PublicationDto[]; tracking: PublicationTrackingDto | null }) {
+  const origin = (tracking?.origin ?? items[0]?.source ?? 'heartbeat') as PublicationOrigin;
+  const platform = (tracking?.platform ?? items[0]?.platform ?? 'other') as Platform;
+  return (
+    <Panel
+      title="게시 기록"
+      className="mt-4"
+      description={`${platformLabel(platform)} · 기록 출처: ${PUBLICATION_ORIGIN_LABEL[origin] ?? origin}. ${PLATFORM_CHECK[platform]?.note ?? ''}`}
+      actions={<Link to="/publications" className="text-xs text-brand-ink hover:underline">전체 보기</Link>}
+    >
+      {tracking?.errorCode && (
+        <div className="mb-3">
+          <Notice tone="warn">
+            {tracking.errorCode === 'INVALID_FORMAT'
+              ? '저장소의 게시 기록 형식이 달라져 읽지 못했습니다. 아래는 마지막으로 읽은 내용입니다.'
+              : `저장소의 게시 기록을 읽지 못했습니다(${tracking.errorCode}). 다음 동기화에서 다시 읽습니다.`}
+          </Notice>
+        </div>
+      )}
+      {items.length === 0 ? (
+        <EmptyState title="아직 게시 기록이 없습니다.">
+          {tracking?.origin === 'run_log' ? '다음 실행부터 기록이 쌓입니다. 지난 실행은 거슬러 읽지 않습니다.' : '다음 동기화에서 저장소의 기록을 읽습니다.'}
+        </EmptyState>
+      ) : (
+        <ul className="divide-y divide-line text-sm">
+          {items.map((x) => (
+            <li key={x.id} className="py-2">
+              <PublicationLine p={toLine(x)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

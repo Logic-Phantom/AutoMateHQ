@@ -6,8 +6,11 @@ import {
   type StoredRunSummary,
 } from '../../../../shared/run-summary';
 import { all, first, run, type Db } from '../../lib/db';
-import { localDateString } from '../../lib/time';
+import { localDateString, localParts, zonedToUtc } from '../../lib/time';
 import type { ProjectRow } from '../../repositories/projects';
+import { collectFromLog } from '../publications/collector';
+import { publicationSource } from '../publications/sources';
+import { publicationsBetween } from '../publications/summary';
 import { GithubApiError, type GithubClient } from './client';
 
 /** 새 실행만 읽는다. 오래된 실행까지 거슬러 읽지 않는다. */
@@ -34,9 +37,13 @@ export async function readNextRunSummary(db: Db, gh: GithubClient, p: ProjectRow
   let result: Omit<StoredRunSummary, 'attempt'>;
   try {
     const job = (await gh.listJobs(p.repo_owner, p.repo_name!, row.external_run_id)).at(-1);
-    result = job
-      ? parseRunSummaryLog(await gh.getJobLogTail(p.repo_owner, p.repo_name!, job.id), p.repo_name!)
-      : { state: 'missing' };
+    const log = job ? await gh.getJobLogTail(p.repo_owner, p.repo_name!, job.id) : '';
+    result = parseRunSummaryLog(log, p.repo_name!);
+    // 같은 로그에 게시 결과도 남기는 저장소가 있다. 여기서 실패해도 실행 요약은 그대로 기록한다
+    if (log)
+      await collectFromLog(db, p, log, `${row.external_run_id}:${row.run_attempt}`, now).catch(() =>
+        console.warn('publication_log_failed', p.project_key),
+      );
   } catch (err) {
     // 로그가 지워졌거나(404·410) 권한이 없으면 다시 읽어도 같다
     if (!(err instanceof GithubApiError) || ![403, 404, 410].includes(err.httpStatus ?? 0) || err.code === 'RATE_LIMITED')
@@ -56,6 +63,9 @@ export async function readNextRunSummary(db: Db, gh: GithubClient, p: ProjectRow
 /** 대시보드용: 저장소별 오늘(현지 날짜) 실행 요약. 하루에 여러 번 돌면 표시는 하루치를 모으고, 상태는 가장 최근 것을 쓴다. */
 export async function automationSummaries(db: Db, now: Date, tz: string): Promise<AutomationSummaryDto[]> {
   const today = localDateString(now, tz);
+  const lp = localParts(now, tz);
+  const dayStart = zonedToUtc(lp.year, lp.month, lp.day, 0, 0, tz);
+  const published = await publicationsBetween(db, now, dayStart, new Date(dayStart.getTime() + 86_400_000));
   const rows = await all<{
     project_id: number;
     name: string;
@@ -79,7 +89,14 @@ export async function automationSummaries(db: Db, now: Date, tz: string): Promis
   for (const r of rows) {
     const x =
       out.get(r.project_id) ??
-      ({ projectId: r.project_id, name: r.name, repo: r.repo_name, state: 'no_run', runsToday: 0, latest: null, flags: [] } as AutomationSummaryDto);
+      ({ projectId: r.project_id, name: r.name, repo: r.repo_name, state: 'no_run', runsToday: 0, latest: null, flags: [],
+        publications: publicationSource(r.repo_name)
+          ? published
+              .filter((x) => x.projectId === r.project_id)
+              .slice(0, 3)
+              .map(({ id, title, state, reason, at, url }) => ({ id, title, state, reason, at, url }))
+          : null,
+      } as AutomationSummaryDto);
     out.set(r.project_id, x);
     if (r.run_id === null || !r.started_at || localDateString(new Date(r.started_at), tz) !== today) continue;
     x.runsToday++;

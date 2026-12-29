@@ -7,6 +7,7 @@ import { parseGithubExpiry } from '../integrations/health';
 import type { ProjectRow, SourceRow } from '../../repositories/projects';
 import { raiseIncident, resolveByFingerprint } from '../incidents/engine';
 import { addRunEvent, upsertRunStmt } from '../runs';
+import { collectPublications } from '../publications/collector';
 import { readNextRunSummary } from './run-summary';
 import { GithubApiError, GithubClient, normalizeRunStatus, type CommitApi, type WorkflowRunApi } from './client';
 
@@ -106,7 +107,12 @@ export async function syncGithubProjects(
   env: Env,
   db: Db,
   deps: AppDeps,
-  opts: { maxProjects: number; projectId?: number },
+  opts: {
+    maxProjects: number;
+    projectId?: number;
+    /** false면 저장소 파일의 게시 기록을 읽지 않는다(쿼리가 많은 회차에서 D1 한도를 지키려고) */
+    collectPublications?: boolean;
+  },
 ): Promise<{ synced: number; errors: number; skipped: string | null }> {
   const gh = await getGithubClient(env, db, deps);
   if (!gh) return { synced: 0, errors: 0, skipped: 'GitHub 미연결' };
@@ -123,16 +129,13 @@ export async function syncGithubProjects(
   let synced = 0;
   let errors = 0;
   for (const p of projects) {
-    const source = await first<SourceRow>(
+    const sources = await all<SourceRow>(
       db,
-      `SELECT * FROM project_sources WHERE project_id=? AND source_type='github_actions' AND is_enabled=1 LIMIT 1`,
+      `SELECT * FROM project_sources WHERE project_id=? AND source_type IN ('github_actions','github_commits') AND is_enabled=1 ORDER BY id`,
       p.id,
     );
-    const commitSource = await first<SourceRow>(
-      db,
-      `SELECT * FROM project_sources WHERE project_id=? AND source_type='github_commits' AND is_enabled=1 LIMIT 1`,
-      p.id,
-    );
+    const source = sources.find((s) => s.source_type === 'github_actions') ?? null;
+    const commitSource = sources.find((s) => s.source_type === 'github_commits') ?? null;
     try {
       if (commitSource) {
         const commits = await gh.client.listCommits(p.repo_owner!, p.repo_name!, {
@@ -145,8 +148,8 @@ export async function syncGithubProjects(
           ...matched.map((c) => upsertRunStmt(db, runFromCommit(p, commitSource, c), now)),
           stmt(db, `UPDATE projects SET last_synced_at=?, last_sync_error_code=NULL WHERE id=?`, now.toISOString(), p.id),
         ]);
-        await resolveByFingerprint(db, 'integration:github:AUTH_INVALID', now);
-        synced++;
+        // 토큰이 살아 있다는 것은 한 번만 알리면 된다(프로젝트마다 같은 UPDATE를 되풀이하지 않는다)
+        if (synced++ === 0) await resolveByFingerprint(db, 'integration:github:AUTH_INVALID', now);
         continue;
       }
       // event로 거르지 않는다: 예약 실행이 실패해 수동(workflow_dispatch)으로 다시 돌린 경우도 같은 회차로 인정한다.
@@ -159,12 +162,14 @@ export async function syncGithubProjects(
         ...runs.map((r) => upsertRunStmt(db, runFromApi(p, source, r), now)),
         stmt(db, `UPDATE projects SET last_synced_at=?, last_sync_error_code=NULL WHERE id=?`, iso, p.id),
       ]);
-      await resolveByFingerprint(db, 'integration:github:AUTH_INVALID', now);
-      synced++;
+      if (synced++ === 0) await resolveByFingerprint(db, 'integration:github:AUTH_INVALID', now);
       // 실행 요약은 덤이다. 읽지 못해도 동기화 결과와 연동 상태를 바꾸지 않는다
       await readNextRunSummary(db, gh.client, p, now).catch((err: unknown) =>
         console.warn('run_summary_read_failed', p.project_key, err instanceof GithubApiError ? err.code : 'ERROR'),
       );
+      // 저장소가 남긴 게시 기록(예약·게시·보류)도 덤으로 읽는다. 실패는 수집 상태에만 남긴다
+      if (opts.collectPublications !== false)
+        await collectPublications(db, gh.client, p, now).catch(() => console.warn('publication_collect_failed', p.project_key));
     } catch (err) {
       errors++;
       const e = err instanceof GithubApiError ? err : new GithubApiError('NETWORK_ERROR', null, String(err));

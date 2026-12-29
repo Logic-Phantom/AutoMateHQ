@@ -75,7 +75,7 @@ export const NAV: NavSection[] = [
       { to: '/incidents', label: '장애 관리', description: '장애 상세·AI 분석·유사 장애', Icon: AlertOctagon, keywords: 'incident 장애', hotkey: 'i' },
       { to: '/runbooks', label: '복구 Runbook', description: '복구 조치·승인 조건·검증', Icon: Wrench, keywords: 'runbook recovery 복구 런북' },
       { to: '/maintenance', label: 'AI 유지보수', description: '점검·개선안·Draft PR', Icon: Hammer, keywords: 'maintenance routine 유지보수' },
-      { to: '/publications', label: '콘텐츠 게시', description: '게시 파이프라인과 실제 게시 검증', Icon: Megaphone, keywords: 'publication youtube instagram 게시' },
+      { to: '/publications', label: '콘텐츠 게시', description: '예약·게시 보고·실제 게시 확인', Icon: Megaphone, keywords: 'publication youtube instagram threads tiktok facebook 게시 예약' },
       { to: '/usage', label: '비용·사용량', description: '실행 시간·비용 기록', Icon: Receipt, keywords: 'usage cost 비용' },
       { to: '/notifications', label: '알림', description: '카카오톡 보고서·발송 이력', Icon: Bell, keywords: 'notification kakao 알림 카카오', hotkey: 'n' },
     ],

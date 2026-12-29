@@ -1,102 +1,99 @@
 import type { PublicationEvent } from '../../../../shared/schemas';
 import type { VerificationSource } from '../../../../shared/constants';
-import { all, first, parseJson, run, type Db } from '../../lib/db';
-import { redact } from '../../security/redact';
+import { all, first, parseJson, stmt, type Db, type DbStatement } from '../../lib/db';
+import { mergePublication, normalizeInput, RECORD_COLUMNS, type PublicationInput, type PublicationRecord } from './state';
 
 /**
  * 콘텐츠 게시 단계 추적.
  * GitHub Actions 성공 ≠ 게시 성공. 게시 확인 출처(heartbeat 보고 / 공식 API 검증)를 반드시 구분한다.
  * 조회수·도달 등은 보고된 값만 저장하고 추정하지 않는다.
+ * 상태 전이 규칙은 state.ts, 저장소 기록 수집은 collector.ts, 플랫폼 확인은 verify.ts.
  */
+export type StoredPublication = PublicationRecord & { id: number; platform: string; content_key: string };
+export const STORED_COLUMNS = ['id', 'platform', 'content_key', ...RECORD_COLUMNS].join(', ');
+
+/**
+ * 새 기록이면 INSERT, 있으면 읽었을 때와 같은 상태일 때만 UPDATE 한다.
+ * 그 사이 다른 요청이 먼저 바꿨으면 0행이 되고, 부르는 쪽이 다시 읽어 합친다.
+ */
+export function writePublicationStmt(
+  db: Db,
+  projectId: number,
+  key: { platform: string; contentKey: string },
+  cur: StoredPublication | null,
+  next: PublicationRecord,
+  now: Date,
+): DbStatement {
+  const values = RECORD_COLUMNS.map((c) => next[c]);
+  if (!cur)
+    return stmt(
+      db,
+      `INSERT INTO publications (project_id, platform, content_key, created_at, ${RECORD_COLUMNS.join(', ')})
+       VALUES (?,?,?,?,${RECORD_COLUMNS.map(() => '?').join(',')}) ON CONFLICT(project_id, platform, content_key) DO NOTHING`,
+      projectId,
+      key.platform,
+      key.contentKey,
+      now.toISOString(),
+      ...values,
+    );
+  return stmt(
+    db,
+    `UPDATE publications SET ${RECORD_COLUMNS.map((c) => `${c}=?`).join(', ')}
+     WHERE id=? AND status=? AND verification_status=? AND updated_at=?`,
+    ...values,
+    cur.id,
+    cur.status,
+    cur.verification_status,
+    cur.updated_at,
+  );
+}
+
+/** Heartbeat로 들어온 게시 사건 1건을 기록하고 게시 기록 ID를 돌려준다. */
 export async function recordPublicationEvent(
   db: Db,
   projectId: number,
   ev: PublicationEvent,
   now: Date,
   verification: VerificationSource,
+  runRef?: string,
 ): Promise<number> {
-  const iso = now.toISOString();
-  const stamp = (stage: string) => (ev.status === stage ? iso : null);
-  // 공식 API 검증을 거친 값은 heartbeat 보고로 덮어쓰지 않는다
-  await run(
-    db,
-    `INSERT INTO publications (project_id, platform, content_key, title, status, generated_at, upload_started_at, published_at,
-       platform_post_id, platform_url, verification_status, failed_stage, error_code, safe_error_message, retried, metrics_json,
-       created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(project_id, platform, content_key) DO UPDATE SET
-       title = COALESCE(excluded.title, publications.title),
-       failed_stage = CASE WHEN excluded.status = 'failed' THEN publications.status ELSE publications.failed_stage END,
-       status = excluded.status,
-       generated_at = COALESCE(publications.generated_at, excluded.generated_at),
-       upload_started_at = COALESCE(publications.upload_started_at, excluded.upload_started_at),
-       published_at = COALESCE(excluded.published_at, publications.published_at),
-       platform_post_id = COALESCE(excluded.platform_post_id, publications.platform_post_id),
-       platform_url = COALESCE(excluded.platform_url, publications.platform_url),
-       verification_status = CASE WHEN publications.verification_status = 'official_api_verified'
-         THEN publications.verification_status ELSE excluded.verification_status END,
-       error_code = excluded.error_code,
-       safe_error_message = excluded.safe_error_message,
-       retried = MAX(publications.retried, excluded.retried),
-       metrics_json = CASE WHEN excluded.metrics_json = '{}' THEN publications.metrics_json ELSE excluded.metrics_json END,
-       updated_at = excluded.updated_at`,
-    projectId,
-    ev.platform,
-    ev.contentKey,
-    ev.title ?? null,
-    ev.status,
-    stamp('generated'),
-    stamp('uploading'),
-    stamp('published'),
-    ev.platformPostId ?? null,
-    ev.platformUrl ?? null,
-    ev.status === 'published' ? verification : 'unverified',
-    ev.status === 'failed' ? 'unknown' : null,
-    ev.errorCode ?? null,
-    ev.message ? redact(ev.message, 300) : null,
-    ev.retried ? 1 : 0,
-    JSON.stringify(ev.metrics ?? {}),
-    iso,
-    iso,
+  const { platform, contentKey, ...rest } = ev;
+  const input: PublicationInput = normalizeInput(
+    { ...rest, at: now.toISOString(), verification, source: 'heartbeat', runRef },
+    now,
   );
-  const row = await first<{ id: number }>(
-    db,
-    `SELECT id FROM publications WHERE project_id=? AND platform=? AND content_key=?`,
-    projectId,
-    ev.platform,
-    ev.contentKey,
-  );
-  return row!.id;
+  for (let attempt = 0; ; attempt++) {
+    const cur = await first<StoredPublication>(
+      db,
+      `SELECT ${STORED_COLUMNS} FROM publications WHERE project_id=? AND platform=? AND content_key=?`,
+      projectId,
+      platform,
+      contentKey,
+    );
+    const next = mergePublication(cur, input);
+    if (cur && !next) return cur.id;
+    const s = writePublicationStmt(db, projectId, { platform, contentKey }, cur, next!, now);
+    const res = await s.run();
+    if (res.meta.changes > 0) return cur?.id ?? res.meta.last_row_id;
+    if (attempt >= 2) throw new Error('게시 기록이 동시에 바뀌어 저장하지 못했습니다.');
+  }
 }
 
-interface PublicationRow {
-  id: number;
+interface PublicationRow extends StoredPublication {
   project_id: number;
-  platform: string;
-  content_key: string;
-  title: string | null;
-  status: string;
-  generated_at: string | null;
-  upload_started_at: string | null;
-  published_at: string | null;
-  platform_post_id: string | null;
-  platform_url: string | null;
-  verification_status: string;
-  failed_stage: string | null;
-  error_code: string | null;
-  safe_error_message: string | null;
-  retried: number;
-  metrics_json: string;
-  updated_at: string;
   project_name?: string;
+  verified_at: string | null;
+  verify_checked_at: string | null;
+  verify_account: string | null;
 }
 
 export async function listPublications(db: Db, filter: { platform?: string; projectId?: number; limit?: number }) {
+  // 게시 시각(예약이면 예약 시각) 순
   const rows = await all<PublicationRow>(
     db,
     `SELECT pub.*, p.name AS project_name FROM publications pub JOIN projects p ON p.id = pub.project_id
      WHERE (? IS NULL OR pub.platform = ?) AND (? IS NULL OR pub.project_id = ?)
-     ORDER BY pub.updated_at DESC LIMIT ?`,
+     ORDER BY COALESCE(pub.published_at, pub.scheduled_at, pub.updated_at) DESC, pub.id DESC LIMIT ?`,
     filter.platform ?? null,
     filter.platform ?? null,
     filter.projectId ?? null,
@@ -113,10 +110,16 @@ export async function listPublications(db: Db, filter: { platform?: string; proj
     status: r.status,
     generatedAt: r.generated_at,
     uploadStartedAt: r.upload_started_at,
+    scheduledAt: r.scheduled_at,
     publishedAt: r.published_at,
     platformPostId: r.platform_post_id,
     platformUrl: r.platform_url,
     verificationStatus: r.verification_status,
+    verifiedAt: r.verified_at,
+    verifyCheckedAt: r.verify_checked_at,
+    verifyCode: r.verify_code,
+    verifyAccount: r.verify_account,
+    source: r.source,
     failedStage: r.failed_stage,
     errorCode: r.error_code,
     safeErrorMessage: r.safe_error_message,
@@ -125,3 +128,4 @@ export async function listPublications(db: Db, filter: { platform?: string; proj
     updatedAt: r.updated_at,
   }));
 }
+export type PublicationDto = Awaited<ReturnType<typeof listPublications>>[number];

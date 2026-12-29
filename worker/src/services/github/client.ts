@@ -194,6 +194,44 @@ export class GithubClient {
     return (await this.request<unknown>('GET', url, undefined, 'application/vnd.github.raw+json')).data;
   }
 
+  /**
+   * 저장소의 텍스트 파일 하나를 읽는다. 지난번 etag를 주면 바뀌지 않았을 때 본문 없이 null을 돌려준다
+   * (GitHub 304 응답은 호출 한도에서 빠지고, 읽기·해석·DB 쓰기도 건너뛸 수 있다).
+   */
+  async getTextFile(
+    owner: string,
+    repo: string,
+    file: { path: string; ref: string },
+    opts: { etag?: string | null; maxBytes: number },
+  ): Promise<{ text: string; etag: string | null } | null> {
+    const path = file.path.split('/').map(enc).join('/');
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/contents/${path}?ref=${enc(file.ref)}`, {
+        headers: {
+          Accept: 'application/vnd.github.raw+json',
+          Authorization: `Bearer ${this.token}`,
+          'X-GitHub-Api-Version': GITHUB_API_VERSION,
+          'User-Agent': 'AI-Automation-HQ',
+          ...(opts.etag ? { 'If-None-Match': opts.etag } : {}),
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (err) {
+      throw new GithubApiError('NETWORK_ERROR', null, `GitHub 연결 실패: ${redact((err as Error).message ?? '')}`);
+    }
+    if (res.status === 304) return null;
+    if (!res.ok) throw classifyGithubError(res.status, res.headers, await res.text());
+    const tooLarge = () => new GithubApiError('VALIDATION_FAILED', res.status, `파일이 너무 큽니다(${opts.maxBytes}바이트 초과).`);
+    if (Number(res.headers.get('content-length') ?? 0) > opts.maxBytes) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+    const text = await res.text();
+    if (text.length > opts.maxBytes) throw tooLarge();
+    return { text, etag: res.headers.get('etag') };
+  }
+
   async getRun(owner: string, repo: string, runId: number | string) {
     return (await this.request<WorkflowRunApi>('GET', `/repos/${enc(owner)}/${enc(repo)}/actions/runs/${enc(String(runId))}`)).data;
   }

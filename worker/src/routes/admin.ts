@@ -58,7 +58,9 @@ import { createOAuthState, disconnectKakao, kakaoAppConfig, kakaoStatus } from '
 import { cancelMaintenance, decideMaintenance, listJobs, startMaintenance } from '../services/maintenance/service';
 import { primaryReason, summarize } from '../services/monitoring/classifier';
 import { evaluateAll } from '../services/monitoring/evaluate';
+import { getCollectCursor } from '../services/publications/collector';
 import { listPublications } from '../services/publications/service';
+import { publicationSource } from '../services/publications/sources';
 import { generateReport, getDailyReport, listDailyReports, runDailyReport, sendTestMessage } from '../services/reporting/daily';
 import { addManualUsage, usageSummary } from '../services/usage/service';
 import { idParam, ok, parseJsonBody } from './helpers';
@@ -211,11 +213,17 @@ export function adminRoutes(deps: AppDeps) {
     );
     const incidents = await all<IncidentRow>(db, `SELECT * FROM incidents WHERE project_id = ? ORDER BY last_seen_at DESC LIMIT 20`, id);
     const hb = await heartbeatSecretInfo(db, id);
+    const src = publicationSource(p.repo_name);
+    const cursor = src?.kind === 'file' ? await getCollectCursor(db, id) : null;
     return ok(c, {
       project: toProjectDto(p, await listSources(db, id)),
       runs,
       incidents: incidents.map(toIncidentDto),
       heartbeat: hb ? { hint: hb.secret_hint, createdAt: hb.created_at } : null,
+      publications: await listPublications(db, { projectId: id, limit: 12 }),
+      publicationTracking: src
+        ? { platform: src.platform, origin: src.kind === 'file' ? 'repo_state' : 'run_log', checkedDay: cursor?.day ?? null, errorCode: cursor?.code ?? null }
+        : null,
     });
   });
 
@@ -694,7 +702,7 @@ export function adminRoutes(deps: AppDeps) {
       { key: 'schedule', label: '프로젝트별 기대 실행 일정', state: projects.length > 0 ? '완료' : '필요' },
       { key: 'webhook', label: 'GitHub webhook(또는 polling fallback)', state: env.GITHUB_WEBHOOK_SECRET ? '완료' : '선택', detail: env.GITHUB_WEBHOOK_SECRET ? undefined : '미설정 시 10분 polling으로 동작' },
       { key: 'heartbeat', label: '일반 자동화 Heartbeat 연결', state: (hb?.n ?? 0) > 0 ? '완료' : '선택' },
-      { key: 'publications', label: 'YouTube/Instagram 게시 이벤트', state: (pubs?.n ?? 0) > 0 ? '완료' : '선택' },
+      { key: 'publications', label: '콘텐츠 게시 기록 수집', state: (pubs?.n ?? 0) > 0 ? '완료' : '선택' },
       { key: 'kakao_app', label: 'Kakao Developers 앱 설정', state: env.KAKAO_REST_API_KEY ? '완료' : '필요' },
       { key: 'kakao_oauth', label: '카카오 OAuth 연결', state: kakao?.status === 'connected' ? '완료' : '필요', detail: kakao?.status },
       { key: 'kakao_test', label: '카카오 테스트 메시지', state: (kakaoMsg?.n ?? 0) > 0 ? '완료' : '필요' },

@@ -55,6 +55,8 @@ npm run deploy
 
 (= `vite build` → `wrangler d1 migrations apply automatehq --remote` → `wrangler deploy`)
 
+**순서를 바꾸지 않는다.** 새 Worker는 새 열을 읽으므로 migration보다 먼저 배포하면 게시 관련 화면과 수집이 실패한다. `0004_publication_tracking.sql`은 열 추가뿐이라 먼저 적용해도 이전 Worker가 그대로 동작한다(되돌릴 때도 Worker만 이전 버전으로 돌리면 된다).
+
 ## 5. 배포 후 확인
 
 ```bash

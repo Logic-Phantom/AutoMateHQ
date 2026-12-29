@@ -57,6 +57,11 @@ export interface DetectorPublication {
   platformUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 플랫폼에 예약한 시각(4.0) */
+  scheduledAt?: string | null;
+  /** 아직 확인되지 않은 이유(4.0, shared/publications.ts) */
+  verifyCode?: string | null;
+  verifyAttempts?: number;
 }
 
 export interface DetectorInput {
@@ -144,6 +149,10 @@ export const PARTIAL_STREAK_DAYS = 2;
 export const PUBLICATION_STUCK_HOURS = 6;
 export const PUBLICATION_STUCK_CRITICAL_HOURS = 24;
 export const PUBLICATION_GAP_HOURS = 3;
+/** 예약 게시의 결과는 다음 날 실행에서야 확인되는 프로젝트가 있어 하루를 기다린다 */
+export const PUBLICATION_OVERDUE_HOURS = 24;
+/** 업로드 직후 잠깐 안 보이는 것과 구분하려고 여러 번 확인한 뒤에만 알린다 */
+export const PUBLICATION_NOT_FOUND_CHECKS = 3;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -530,6 +539,55 @@ function publicationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
       signalKey: stuck.map((p) => p.id).join(','),
     });
   }
+  // 예약 시각이 하루 넘게 지났는데 결과가 없다. 확인할 방법이 없거나 사용자가 직접 올리는 글은 보지 않는다
+  const overdue = pubs.filter(
+    (p) =>
+      p.status === 'scheduled' &&
+      !!p.scheduledAt &&
+      p.verifyCode !== 'NO_CHECK_METHOD' &&
+      p.verifyCode !== 'WAITING_USER' &&
+      now - t(p.scheduledAt) > PUBLICATION_OVERDUE_HOURS * HOUR,
+  );
+  if (overdue.length) {
+    const oldestH = Math.max(...overdue.map((p) => (now - t(p.scheduledAt)) / HOUR));
+    out.push({
+      type: 'PUBLICATION_OVERDUE',
+      scope: null,
+      severity: 'WARNING',
+      title: `예약한 게시 ${overdue.length}건의 결과가 ${Math.floor(oldestH)}시간째 확인되지 않습니다`,
+      baseline: PUBLICATION_OVERDUE_HOURS,
+      current: round1(oldestH),
+      unit: 'hours',
+      evidence: {
+        items: overdue.slice(0, 5).map((p) => ({ id: p.id, platform: p.platform, title: p.title, scheduledAt: p.scheduledAt })),
+      },
+      recommendedAction: actionFor('PUBLICATION_OVERDUE', '플랫폼에서 실제로 올라갔는지 먼저 확인하세요. 확인 전에 다시 올리면 중복 게시가 됩니다.'),
+      signalKey: overdue.map((p) => p.id).join(','),
+    });
+  }
+  // 게시됐다고 보고됐는데 플랫폼에서 보이지 않는다
+  const missing = pubs.filter(
+    (p) =>
+      p.status === 'published' &&
+      (p.verifyCode === 'NOT_FOUND' || p.verifyCode === 'NOT_PUBLIC') &&
+      (p.verifyAttempts ?? 0) >= PUBLICATION_NOT_FOUND_CHECKS &&
+      now - t(p.publishedAt ?? p.updatedAt) <= 7 * DAY,
+  );
+  if (missing.length)
+    out.push({
+      type: 'PUBLICATION_NOT_FOUND',
+      scope: null,
+      severity: 'WARNING',
+      title: `게시됐다고 보고된 ${missing.length}건이 플랫폼에서 보이지 않습니다`,
+      baseline: null,
+      current: missing.length,
+      unit: '',
+      evidence: {
+        items: missing.slice(0, 5).map((p) => ({ id: p.id, platform: p.platform, title: p.title, url: p.platformUrl, code: p.verifyCode })),
+      },
+      recommendedAction: actionFor('PUBLICATION_NOT_FOUND', '게시물 링크를 열어 삭제·비공개 여부를 확인하세요.'),
+      signalKey: missing.map((p) => p.id).join(','),
+    });
   const published = pubs.filter((p) => p.status === 'published');
   // URL: 이 프로젝트가 평소 URL을 보고하는데 최근 게시에 URL이 없을 때만
   if (published.length >= 2 && published.slice(1).some((p) => p.platformUrl) && !published[0]!.platformUrl) {
@@ -574,7 +632,14 @@ function publicationAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
     const lastOk = input.runs.find((r) => r.status === 'success' && r.sourceType !== 'github_commits' && r.completedAt);
     if (lastOk) {
       const age = now - t(lastOk.completedAt);
-      const after = pubs.some((p) => t(p.updatedAt) >= t(lastOk.startedAt ?? lastOk.completedAt) - HOUR);
+      // 같은 날 앞선 실행이 이미 올렸으면 뒤이은 예비 실행은 할 일이 없는 것이 정상이다
+      const tz = input.project.schedule.timezone;
+      const runDay = localDateString(new Date((lastOk.startedAt ?? lastOk.completedAt)!), tz);
+      const after = pubs.some(
+        (p) =>
+          t(p.updatedAt) >= t(lastOk.startedAt ?? lastOk.completedAt) - HOUR ||
+          localDateString(new Date(p.publishedAt ?? p.updatedAt), tz) === runDay,
+      );
       if (age >= PUBLICATION_GAP_HOURS * HOUR && age <= DAY && !after) {
         out.push({
           type: 'PUBLICATION_GAP',
@@ -700,7 +765,9 @@ export const DETECTION_RULES: Record<AnomalyType, string> = {
   FAILURE_RATE_SPIKE: '최근 7일 실패율 ≥ 30%이고 8~30일 기준 실패율의 2배+10%p 이상(각 5회 이상)',
   SCHEDULE_DELAY: `예약 회차 ${MIN_SCHEDULE_SAMPLES}회 이상에서 최근 5회 중 3회 이상 30분(또는 유예의 30%) 넘게 늦게 시작하고, 이전 회차보다 늦어짐(이전 회차가 없으면 지연 중앙값이 유예의 ${DELAY_NO_BASELINE_GRACE_RATIO * 100}% 이상)`,
   REPEATED_MISS: `최근 14일 판정 가능한 예약 회차 중 유예 시간 안에 시작하지 않은 회차가 2회(주의)·3회(심각) 이상이고 마지막 누락이 ${MISS_RECENCY_DAYS}일 이내(그 뒤 최근 ${MISS_RECOVERY_ON_TIME}회가 연달아 제시간에 시작했으면 복구로 봄). 중요도 높음은 최근 ${HIGH_PRIORITY_MISS_STREAK}회 연속 누락이면 표본이 적어도 심각. 커밋 감시는 ${COMMIT_WATCH_MISS_STREAK}회 연속 공백만 누락으로 셈`,
-  PUBLICATION_GAP: `게시 추적 중인 프로젝트에서 실행 성공 후 ${PUBLICATION_GAP_HOURS}시간 넘게 게시 보고 없음`,
+  PUBLICATION_GAP: `게시 추적 중인 프로젝트에서 실행 성공 후 ${PUBLICATION_GAP_HOURS}시간 넘게 게시 보고 없음(같은 날 이미 게시했으면 제외)`,
+  PUBLICATION_OVERDUE: `예약한 게시 시각이 ${PUBLICATION_OVERDUE_HOURS}시간 넘게 지났는데 결과 보고 없음(자동으로 확인할 방법이 없는 플랫폼은 제외). 주의까지만`,
+  PUBLICATION_NOT_FOUND: `게시됐다고 보고된 글을 HQ가 ${PUBLICATION_NOT_FOUND_CHECKS}번 이상 조회해도 플랫폼에서 보이지 않음(지금은 YouTube만). 주의까지만`,
   PUBLICATION_STUCK: `게시 단계가 ${PUBLICATION_STUCK_HOURS}시간(심각: ${PUBLICATION_STUCK_CRITICAL_HOURS}시간) 넘게 미확정`,
   PUBLICATION_NO_URL: '평소 URL을 보고하던 프로젝트의 최근 게시에 URL 없음',
   PUBLICATION_LATENCY: '생성→게시 소요가 이전 중앙값의 2배 이상이면서 30분 이상 차이',

@@ -1,4 +1,5 @@
 import { DAILY_REPORT_TIME_LABEL } from '@shared/constants';
+import { PUBLICATION_STATE_LABEL } from '@shared/publications';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { errorMessage, get } from '@/lib/api';
@@ -94,6 +95,18 @@ export function ReportPage() {
           {r.report.ops && (
             <Panel title="AI 운영 요약">
               <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[10rem_1fr]">
+                {r.report.ops.publications && (
+                  <>
+                    <dt className="text-ink-mute">게시(24시간)</dt>
+                    <dd>
+                      게시 {r.report.ops.publications.published}건(실제 확인 {r.report.ops.publications.verified}) · 확인 전 {r.report.ops.publications.unconfirmed} · 실패 {r.report.ops.publications.failed}{' '}
+                      <Link to="/publications" className="text-brand-ink hover:underline">콘텐츠 게시</Link>
+                      {r.report.ops.publications.attention.map((p, i) => (
+                        <p key={i} className="text-xs text-ink-mute">{p.name}: {p.title ?? '제목 없음'} — {PUBLICATION_STATE_LABEL[p.state]}</p>
+                      ))}
+                    </dd>
+                  </>
+                )}
                 <dt className="text-ink-mute">어제 주요 장애</dt>
                 <dd>{r.report.ops.yesterdayIncidents.count}건{r.report.ops.yesterdayIncidents.titles.length ? ` — ${r.report.ops.yesterdayIncidents.titles.join(' / ')}` : ''}</dd>
                 <dt className="text-ink-mute">신규 이상 징후(24시간)</dt>

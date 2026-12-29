@@ -34,7 +34,7 @@ export function createApp(deps: AppDeps = defaultDeps) {
   app.options('/api/*', (c) => c.body(null, 204));
 
   // 랭 스냅샷은 세션이 아닌 공유 비밀로 확인하므로 관리자 라우트(세션 검사)보다 앞에 둔다
-  app.route('/', rangRoutes());
+  app.route('/', rangRoutes(deps));
   app.route('/', publicRoutes(deps));
   app.route('/', adminRoutes(deps));
 
