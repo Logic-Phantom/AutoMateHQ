@@ -48,8 +48,11 @@ X-HQ-Signature: sha256=<hex(HMAC_SHA256(secret, "<timestamp>.<raw body>"))>
 ```
 
 - `externalUrl`·`platformUrl`은 https만, 실제 플랫폼이 준 URL만 넣는다.
-- publication.status: `planned` `generating` `generated` `uploading` `published` `failed` `verification_pending`
-- heartbeat로 보고된 게시는 “게시 완료 보고됨”으로 표시된다(공식 API 검증과 구분).
+- publication.platform: `youtube` `instagram` `threads` `tiktok` `facebook` `other`
+- publication.status: `planned` `generating` `generated` `uploading` `scheduled` `published` `failed` `blocked` `verification_pending`
+- `publication.scheduledAt`·`publication.publishedAt`(선택): 시간대가 붙은 ISO 시각(`2026-12-30T07:30:00+09:00`). 예약해 둔 글은 `scheduled` + `scheduledAt`으로 보낸다. 게시 시각이 미래인 `published`는 HQ가 `scheduled`로 기록한다.
+- 같은 `platform`+`contentKey`는 한 건이다. 다시 보내도 늘지 않고, 순서가 뒤바뀌어 늦게 온 앞 단계 보고는 무시한다. `published`가 된 뒤에는 실패·예약 보고가 와도 되돌리지 않는다. 실패한 글을 다시 시도할 때는 `runId`를 바꾸거나 `retried: true`를 보낸다.
+- heartbeat로 보고된 게시는 “게시 완료 보고됨”으로 표시된다. HQ가 플랫폼에서 직접 찾은 “실제 게시 확인”과 구분한다.
 
 ## Node.js 예제
 

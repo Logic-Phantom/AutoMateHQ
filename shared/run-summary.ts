@@ -1,3 +1,5 @@
+import type { PublicationState } from './publications';
+
 /**
  * 공통 실행 요약 v1. 아래 저장소들이 실행 로그에 `RUN_SUMMARY_JSON={...}` 한 줄로 남긴다.
  * 형식의 원본은 각 저장소의 docs/RUN_SUMMARY_SCHEMA.md. 형식이 어긋나면 고쳐 읽지 않고 '읽을 수 없음'으로 둔다.
@@ -30,6 +32,16 @@ export type RunSummaryFlag = 'fallback' | 'model_replaced' | 'analytics';
 /** no_run: 오늘 실행 없음 / pending: 실행은 있으나 아직 읽지 않음 */
 export type AutomationState = 'no_run' | 'pending' | RunSummaryState;
 
+/** 오늘 올렸거나 올리기로 한 글. 실행 결과와 따로 본다(실행 성공 ≠ 게시 성공) */
+export interface AutomationPublicationDto {
+  id: number;
+  title: string | null;
+  state: PublicationState;
+  reason: string | null;
+  at: string;
+  url: string | null;
+}
+
 export interface AutomationSummaryDto {
   projectId: number;
   name: string;
@@ -39,6 +51,8 @@ export interface AutomationSummaryDto {
   /** 요약을 읽은 실행 가운데 가장 최근 것(오늘) */
   latest: (RunSummaryV1 & { runId: number }) | null;
   flags: { flag: RunSummaryFlag; runId: number; detail: string }[];
+  /** 오늘 게시 기록. null이면 게시를 추적하지 않는 프로젝트 */
+  publications: AutomationPublicationDto[] | null;
 }
 
 const FIELDS: (keyof RunSummaryV1)[] = [

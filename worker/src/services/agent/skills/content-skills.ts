@@ -66,8 +66,12 @@ export const contentStatus: SkillDefinition<
         platform_url: string | null;
       }>(
         ctx.db,
-        `SELECT project_id, platform, status, verification_status, title, platform_url FROM publications WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT 300`,
+        // 게시 시각(예약이면 예약 시각)이 오늘인 글만. 어제 글의 기록이 오늘 들어와도 오늘 게시로 세지 않는다
+        `SELECT project_id, platform, status, verification_status, title, platform_url FROM publications
+         WHERE COALESCE(published_at, scheduled_at, updated_at) >= ? AND COALESCE(published_at, scheduled_at, updated_at) < ? AND status != 'blocked'
+         ORDER BY updated_at DESC LIMIT 300`,
         dayStart,
+        new Date(Date.parse(dayStart) + 86_400_000).toISOString(),
       ),
     ]);
     const scope =
@@ -141,7 +145,7 @@ export const publicationList: SkillDefinition<
 > = {
   id: 'publication.list',
   name: '게시 추적 조회',
-  description: '기존 YouTube/Instagram 등 게시 추적 기록(publications)을 조회합니다.',
+  description: '게시 추적 기록(YouTube·Instagram·Threads·TikTok·Facebook)을 조회합니다. 예약은 게시 완료가 아닙니다.',
   group: 'content',
   risk: 'A0',
   external: false,
@@ -170,6 +174,8 @@ export const publicationList: SkillDefinition<
             verificationStatus: p.verificationStatus,
             evidence: publicationEvidence(p),
             platformUrl: p.platformUrl,
+            scheduledAt: p.scheduledAt,
+            publishedAt: p.publishedAt,
             updatedAt: p.updatedAt,
           })),
       },
@@ -214,8 +220,11 @@ export const publicationVerify: SkillDefinition<
     }>(
       ctx.db,
       `SELECT pub.id, pub.project_id, p.name, p.category, pub.platform, pub.title, pub.status, pub.verification_status, pub.platform_url, pub.updated_at
-       FROM publications pub JOIN projects p ON p.id = pub.project_id WHERE p.deleted_at IS NULL AND pub.updated_at >= ? ORDER BY pub.updated_at DESC LIMIT 300`,
+       FROM publications pub JOIN projects p ON p.id = pub.project_id
+       WHERE p.deleted_at IS NULL AND pub.status != 'blocked' AND COALESCE(pub.published_at, pub.scheduled_at, pub.updated_at) BETWEEN ? AND ?
+       ORDER BY COALESCE(pub.published_at, pub.scheduled_at, pub.updated_at) DESC LIMIT 300`,
       since,
+      ctx.now.toISOString(),
     );
     const scoped = rows.filter((r) => inScope({ id: r.project_id, category: r.category }, input));
     const out = scoped.map((r) => ({

@@ -65,7 +65,7 @@ Runbook 정의를 DB가 아니라 코드에 둔 이유: 실행 가능한 Action 
 | Heartbeat 미수신 | 연결 상태 확인 `heartbeat-check` | LOW | 가능(조회 전용) |
 | 카카오 연결 오류 | OAuth·토큰 만료 확인 `kakao-check` | LOW | 가능(메시지 미발송) |
 | Routine 미회신 | 실행·회신 상태 확인 `routine-check` | LOW | 가능(Routine 미호출) |
-| 게시 결과 미확인 | 게시 상태 점검(HQ 기록 기준) `publication-review` | LOW | 가능. 플랫폼 공식 API 재검증은 미구현 |
+| 게시 결과 미확인 | 게시 상태 점검(HQ 기록 기준) `publication-review` | LOW | 가능. HQ가 직접 확인하는 플랫폼은 YouTube뿐이고, 나머지는 확인하지 못하는 이유와 함께 직접 확인하라고 안내 |
 | 반복 실행 시간 증가 | 최근 실행 시간 분석 `duration-review` | LOW | 가능 |
 | 외부 API 오류 | 실행 로그·응답 상태 확인 `error-review` | LOW | 가능(로그 원문 제외) |
 | 토큰 인증 실패 | GitHub 토큰 재발급·교체 `github-token-rotation` | HIGH | **계획만**(사용자가 직접) |

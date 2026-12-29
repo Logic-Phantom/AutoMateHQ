@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { AutomationState, AutomationSummaryDto, RunSummaryFlag, RunSummaryV1 } from '@shared/run-summary';
 import { fmtDateTime } from '@/lib/format';
+import { PublicationLine } from './publications';
 import { Badge, EmptyState, Panel, type Tone } from './ui';
 
 const STATUS: Record<RunSummaryV1['status'], { label: string; tone: Tone }> = {
@@ -22,14 +23,22 @@ const FLAG: Record<RunSummaryFlag, string> = {
   analytics: '성과 수집 이상',
 };
 
-/** 콘텐츠 자동화들이 남긴 오늘 실행 요약. 요약이 없으면 정상으로 보이지 않게 이유를 적는다. */
+/**
+ * 콘텐츠 자동화들이 남긴 오늘 실행 요약. 요약이 없으면 정상으로 보이지 않게 이유를 적는다.
+ * 실행 결과(배지)와 실제 게시 상태(아래 줄)는 서로 다른 것이라 나란히 보여 준다.
+ */
 export function AutomationRuns({ items }: { items: AutomationSummaryDto[] }) {
-  const flagged = items.filter((x) => x.flags.length > 0 || (x.state === 'ok' && x.latest?.status !== 'PASS')).length;
+  const flagged = items.filter(
+    (x) =>
+      x.flags.length > 0 ||
+      (x.state === 'ok' && x.latest?.status !== 'PASS') ||
+      x.publications?.some((p) => p.state === 'failed' || p.state === 'missing'),
+  ).length;
   return (
     <Panel
       className="mb-4"
       title="오늘 자동화 요약"
-      description="실행이 직접 남긴 결과입니다. 게시물이 실제로 올라갔는지까지 확인한 것은 아닙니다."
+      description="오른쪽 표시는 실행 결과이고, 아래 줄은 오늘 글이 실제로 올라갔는지입니다. 실행이 성공해도 글이 안 올라갔을 수 있습니다."
       actions={flagged > 0 ? <Badge tone="warn">살펴볼 곳 {flagged}</Badge> : undefined}
     >
       {items.length === 0 ? (
@@ -48,6 +57,12 @@ export function AutomationRuns({ items }: { items: AutomationSummaryDto[] }) {
                   {status ? <Badge tone={status.tone}>{status.label}</Badge> : <Badge>{none!.label}</Badge>}
                 </div>
                 {none && <p className="mt-1 text-xs text-ink-mute">{none.hint}</p>}
+                {x.publications?.map((p) => (
+                  <div key={p.id} className="mt-1.5 text-sm">
+                    <PublicationLine p={p} />
+                  </div>
+                ))}
+                {x.publications?.length === 0 && <p className="mt-1 text-xs text-ink-mute">오늘 게시 기록이 아직 없습니다.</p>}
                 {x.flags.map((f) => (
                   <p key={`${f.flag}-${f.runId}`} className="mt-1 text-xs break-words text-warn-ink">
                     {FLAG[f.flag]}: {f.detail}

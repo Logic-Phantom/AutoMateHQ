@@ -90,9 +90,13 @@ export async function loadDatasets(
       platform_url: string | null;
       created_at: string;
       updated_at: string;
+      scheduled_at: string | null;
+      verify_code: string | null;
+      verify_attempts: number;
     }>(
       db,
-      `SELECT id, project_id, status, platform, title, generated_at, published_at, platform_url, created_at, updated_at FROM publications
+      `SELECT id, project_id, status, platform, title, generated_at, published_at, platform_url, created_at, updated_at,
+              scheduled_at, verify_code, verify_attempts FROM publications
        WHERE updated_at >= ? AND (? IS NULL OR project_id = ?) ORDER BY COALESCE(published_at, updated_at) DESC LIMIT 2000`,
       since,
       pid,
@@ -156,6 +160,9 @@ export async function loadDatasets(
           platformUrl: x.platform_url,
           createdAt: x.created_at,
           updatedAt: x.updated_at,
+          scheduledAt: x.scheduled_at,
+          verifyCode: x.verify_code,
+          verifyAttempts: x.verify_attempts,
         })),
         incidents: incBy.get(p.id) ?? [],
       };

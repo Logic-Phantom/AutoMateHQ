@@ -92,6 +92,20 @@ Monitoring(기존 판정) ─▶ Anomaly Detection(규칙, 30분) ─▶ Inciden
 
 자세히: [AI_ANALYSIS](AI_ANALYSIS.md) · [ANOMALY_DETECTION](ANOMALY_DETECTION.md) · [RUNBOOK](RUNBOOK.md) · [HEALTH_SCORE](HEALTH_SCORE.md) · [INTEGRATIONS](INTEGRATIONS.md)
 
+## 게시 추적(4.0)
+
+```text
+저장소 기록(state 파일·실행 로그) ─┐
+Heartbeat publication ────────────┼─▶ 상태 전이(services/publications/state.ts) ─▶ publications
+                                  │        └ 달라진 것만 쓴다. 게시됨에서 뒤로 가지 않는다
+YouTube oEmbed 확인(verify.ts) ───┘
+```
+
+- 실행 결과(`runs`)와 게시 결과(`publications`)를 섞지 않는다. 화면 문구는 `shared/publications.ts`의 `publicationState` 하나로 정하고 개요·게시 화면·랭·보고서·Runbook이 같이 쓴다.
+- ‘실제 게시 확인’은 HQ가 플랫폼에서 직접 찾은 경우만이다. 조회 실패·404는 이유만 남기고 게시 실패로 바꾸지 않으며, 다시 올리는 기능은 없다.
+- YouTube 확인은 한 회차 2건, 3시간 간격, 최대 8회, 최근 7일 글만. 확인된 글은 다시 보지 않는다(나중에 지워져도 모른다).
+- 쿼리 한도: 건강 점수(:30)·아침 보고서(08:00) 회차에는 수집·확인을 쉰다. 그래도 프로젝트마다 3시간 안에 한 번은 읽는다(그보다 늦으면 `PUBLICATION_GAP` 오탐). 두 조건 모두 테스트로 고정했다.
+
 ## Mock(샘플) 모드 분리
 
 - `wrangler dev --env demo` 는 **별도 D1 데이터베이스(`automatehq-demo`)** 를 쓴다. 운영 DB와 물리적으로 분리.

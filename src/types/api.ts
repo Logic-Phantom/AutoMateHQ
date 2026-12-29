@@ -1,4 +1,6 @@
 // 화면에서 쓰는 API 응답 타입(Worker 응답 형태와 맞춘다)
+import type { PublicationOrigin, PublicationState } from '@shared/publications';
+
 export interface ProjectDto {
   id: number;
   projectKey: string;
@@ -160,7 +162,51 @@ export interface DailyReportDto {
     pendingRecoveries: number;
     healthDrops: { name: string; change: number; score: number | null }[];
     expiring: { name: string; daysLeft: number | null }[];
+    /** 4.0 최근 24시간 게시(기록이 있을 때만) */
+    publications?: {
+      published: number;
+      verified: number;
+      unconfirmed: number;
+      scheduled: number;
+      failed: number;
+      attention: { name: string; title: string | null; state: PublicationState; reason: string | null }[];
+    };
   };
+}
+
+export interface PublicationDto {
+  id: number;
+  projectId: number;
+  projectName: string;
+  platform: string;
+  contentKey: string;
+  title: string | null;
+  status: string;
+  generatedAt: string | null;
+  uploadStartedAt: string | null;
+  scheduledAt: string | null;
+  publishedAt: string | null;
+  platformUrl: string | null;
+  verificationStatus: string;
+  verifiedAt: string | null;
+  verifyCheckedAt: string | null;
+  verifyCode: string | null;
+  verifyAccount: string | null;
+  source: string;
+  failedStage: string | null;
+  errorCode: string | null;
+  safeErrorMessage: string | null;
+  retried: boolean;
+  metrics: Record<string, number>;
+  updatedAt: string;
+}
+
+/** 프로젝트의 게시 기록을 어디서 가져오는지(4.0). 추적 대상이 아니면 null */
+export interface PublicationTrackingDto {
+  platform: string;
+  origin: PublicationOrigin;
+  checkedDay: string | null;
+  errorCode: string | null;
 }
 export interface ReportItem {
   projectId: number;

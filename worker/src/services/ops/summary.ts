@@ -5,6 +5,7 @@ import { addDays, localDateString } from '../../lib/time';
 import { automationSummaries } from '../github/run-summary';
 import { computeAllHealth, summarizeHealth } from '../health/service';
 import { integrationOverview } from '../integrations/health';
+import { countPublications, publicationsBetween, type PublicationCounts } from '../publications/summary';
 
 /**
  * 대시보드 AI Operations 영역과 일일 보고서 요약에 쓰는 집계.
@@ -206,6 +207,8 @@ export interface OpsReportSection {
   pendingRecoveries: number;
   healthDrops: { name: string; change: number; score: number | null }[];
   expiring: { name: string; daysLeft: number | null }[];
+  /** 최근 24시간 게시 결과(4.0). 예전 보고서 JSON에는 없다 */
+  publications?: PublicationCounts & { attention: { name: string; title: string | null; state: string; reason: string | null }[] };
 }
 
 export async function opsReportSection(env: Env, db: Db, now: Date): Promise<OpsReportSection> {
@@ -213,7 +216,7 @@ export async function opsReportSection(env: Env, db: Db, now: Date): Promise<Ops
   const today = localDateString(now, tz);
   const yesterday = addDays(today, -1);
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
-  const [incs, anoms, pending, health, integrations] = await Promise.all([
+  const [incs, anoms, pending, health, integrations, pubs] = await Promise.all([
     all<{ title: string; first_seen_at: string; severity: string }>(
       db,
       `SELECT title, first_seen_at, severity FROM incidents WHERE first_seen_at >= ? AND severity IN ('high','critical') ORDER BY first_seen_at DESC LIMIT 50`,
@@ -227,6 +230,7 @@ export async function opsReportSection(env: Env, db: Db, now: Date): Promise<Ops
     pendingRecoveries(db),
     computeAllHealth(db, now, 14, tz),
     integrationOverview(env, db, now),
+    publicationsBetween(db, now, new Date(dayAgo), now),
   ]);
   const y = incs.filter((i) => localDateString(new Date(i.first_seen_at), tz) === yesterday);
   return {
@@ -241,5 +245,16 @@ export async function opsReportSection(env: Env, db: Db, now: Date): Promise<Ops
       .filter((h) => h.change !== null && h.change <= -10)
       .map((h) => ({ name: h.name, change: h.change!, score: h.score })),
     expiring: integrations.expiring.map((e) => ({ name: e.name, daysLeft: e.daysLeft })),
+    ...(pubs.length
+      ? {
+          publications: {
+            ...countPublications(pubs),
+            attention: pubs
+              .filter((p) => ['failed', 'missing', 'awaiting', 'unknown', 'unconfirmed'].includes(p.state))
+              .slice(0, 5)
+              .map((p) => ({ name: p.projectName, title: p.title, state: p.state, reason: p.reason })),
+          },
+        }
+      : {}),
   };
 }

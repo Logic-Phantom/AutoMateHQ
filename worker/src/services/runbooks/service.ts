@@ -6,6 +6,7 @@ import {
   type RunbookDefinition,
   type RunbookSettings,
 } from '../../../../shared/ops';
+import { PUBLICATION_STATE_LABEL, publicationReason, publicationState } from '../../../../shared/publications';
 import type { AppDeps, Env } from '../../env';
 import { all, first, parseJson, run, type Db } from '../../lib/db';
 import { AppError, badRequest, conflict, notFound } from '../../lib/http';
@@ -546,10 +547,12 @@ async function performAction(
         platform_url: string | null;
         verification_status: string;
         error_code: string | null;
-        updated_at: string;
+        scheduled_at: string | null;
+        verify_code: string | null;
       }>(
         db,
-        `SELECT platform, title, status, platform_url, verification_status, error_code, updated_at FROM publications WHERE project_id=? ORDER BY updated_at DESC LIMIT 10`,
+        `SELECT platform, title, status, platform_url, verification_status, error_code, scheduled_at, verify_code FROM publications WHERE project_id=?
+         ORDER BY COALESCE(published_at, scheduled_at, updated_at) DESC LIMIT 10`,
         ctx.projectId,
       );
       if (!pubs.length)
@@ -558,13 +561,17 @@ async function performAction(
           findings: [{ title: '게시 이벤트가 연동되지 않은 프로젝트입니다', severity: 'info' }],
           verify: false,
         };
-      const findings: Finding[] = pubs.map((p) => ({
-        title: `${p.platform} “${p.title ?? '-'}” ${p.status}${p.platform_url ? '' : ' · URL 없음'} · ${p.verification_status === 'official_api_verified' ? '공식 API 검증' : p.verification_status === 'heartbeat_reported' ? '보고됨(미검증)' : '미검증'}`,
-        severity: p.status === 'failed' ? 'high' : p.status === 'published' ? 'info' : 'medium',
-        detail: p.error_code ?? undefined,
-      }));
+      const findings: Finding[] = pubs.map((p) => {
+        const like = { ...p, verificationStatus: p.verification_status, scheduledAt: p.scheduled_at, verifyCode: p.verify_code };
+        const state = publicationState(like, now);
+        return {
+          title: `${p.platform} “${p.title ?? '-'}” ${PUBLICATION_STATE_LABEL[state]}${p.platform_url ? '' : ' · URL 없음'}`,
+          severity: state === 'failed' ? 'high' : ['awaiting', 'missing', 'progress'].includes(state) ? 'medium' : 'info',
+          detail: p.error_code ?? publicationReason(like, now) ?? undefined,
+        };
+      });
       findings.push({
-        title: '플랫폼 공식 API 재검증은 아직 구현되지 않았습니다. 실제 게시 여부는 플랫폼에서 확인하세요.',
+        title: 'HQ가 직접 확인하는 플랫폼은 YouTube뿐입니다. 나머지는 플랫폼에서 직접 확인하세요.',
         severity: 'low',
       });
       return { summary: '게시 상태를 HQ 기록 기준으로 점검했습니다.', findings, verify: false };

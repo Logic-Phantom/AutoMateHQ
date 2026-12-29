@@ -124,15 +124,27 @@ export function opsLine(ops: OpsReportSection | undefined): string | null {
   return parts.length ? `⚡ ${parts.join(' · ')}` : null;
 }
 
+/** 최근 24시간 게시 한 줄(기록이 있을 때만). 예: 📮 게시 4 · 확인 전 1 · 실패 1. 예약은 게시로 세지 않는다 */
+export function publicationLine(ops: OpsReportSection | undefined): string | null {
+  const p = ops?.publications;
+  if (!p || p.published + p.unconfirmed + p.failed === 0) return null;
+  return `📮 ${[`게시 ${p.published}`, p.unconfirmed ? `확인 전 ${p.unconfirmed}` : '', p.failed ? `실패 ${p.failed}` : ''].filter(Boolean).join(' · ')}`;
+}
+
 /**
- * 운영 요약 줄은 남는 자리가 있을 때만 넣는다: 넣었을 때 문제 프로젝트 표시 개수나 분석 줄이 줄어들면 빼고 보낸다(기존 보고 형식 우선).
+ * 운영 요약·게시 줄은 남는 자리가 있을 때만 넣는다: 넣었을 때 문제 프로젝트 표시 개수나 분석 줄이 줄어들면 빼고 보낸다(기존 보고 형식 우선).
+ * 둘 다 들어가지 않으면 게시 줄부터 뺀다.
  */
 export function renderKakaoMessages(r: DailyReport, now: Date): string[] {
-  const extra = opsLine(r.ops);
   const base = renderCore(r, now, null);
-  if (!extra) return [base.text];
-  const withOps = renderCore(r, now, extra);
-  return [withOps.shown === base.shown && withOps.hasAnalysis === base.hasAnalysis && withOps.compact === base.compact ? withOps.text : base.text];
+  const ops = opsLine(r.ops);
+  const pub = publicationLine(r.ops);
+  for (const extra of [ops && pub ? `${pub}\n${ops}` : null, ops, pub]) {
+    if (!extra) continue;
+    const out = renderCore(r, now, extra);
+    if (out.shown === base.shown && out.hasAnalysis === base.hasAnalysis && out.compact === base.compact) return [out.text];
+  }
+  return [base.text];
 }
 
 function renderCore(r: DailyReport, now: Date, extraLine: string | null): { text: string; shown: number; hasAnalysis: boolean; compact: boolean } {

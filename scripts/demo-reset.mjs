@@ -107,6 +107,15 @@ sql.push(
   // 생성 완료 후 9시간째 게시 단계가 확정되지 않은 콘텐츠 → 이상 징후 ‘게시 상태 장시간 미확정’ 샘플
   `INSERT INTO publications (project_id, platform, content_key, title, status, generated_at, verification_status, created_at, updated_at)
    VALUES (1, 'youtube', 'sample-short-stuck', '[샘플] 업로드 대기 중인 쇼츠', 'generated', ${q(iso(540))}, 'unverified', ${q(iso(560))}, ${q(iso(540))});`,
+  // 4.0 게시 상태 샘플: 플랫폼에서 직접 확인됨 / 프로젝트 보고만 있음 / 예약 시각이 지났지만 확인할 방법이 없음 / 내일 예약
+  `INSERT INTO publications (project_id, platform, content_key, title, status, published_at, platform_url, verification_status, verified_at, verify_checked_at, verify_attempts, verify_account, source, created_at, updated_at)
+   VALUES (1, 'youtube', 'sample-short-yesterday', '[샘플] 어제의 기묘한 기록', 'published', ${q(iso(m7 + 1440 - 10))}, NULL, 'official_api_verified', ${q(iso(m7 + 1440 - 20))}, ${q(iso(m7 + 1440 - 20))}, 1, '[샘플] 채널', 'run_log', ${q(iso(m7 + 1440))}, ${q(iso(m7 + 1440 - 10))});`,
+  `INSERT INTO publications (project_id, platform, content_key, title, status, published_at, verification_status, source, created_at, updated_at)
+   VALUES (4, 'threads', 'sample-thread-yesterday', '[샘플] 어제의 스레드 글', 'published', ${q(iso(m7 + 1440 - 5))}, 'heartbeat_reported', 'run_log', ${q(iso(m7 + 1440))}, ${q(iso(m7 + 1440 - 5))});`,
+  `INSERT INTO publications (project_id, platform, content_key, title, status, scheduled_at, verification_status, verify_code, source, created_at, updated_at)
+   VALUES (5, 'facebook', 'sample-post-today', '[샘플] 오늘 예약 글', 'scheduled', ${q(iso(m7))}, 'unverified', 'NO_CHECK_METHOD', 'repo_state', ${q(iso(m7 + 4320))}, ${q(iso(m7 + 4320))});`,
+  `INSERT INTO publications (project_id, platform, content_key, title, status, scheduled_at, verification_status, verify_code, source, created_at, updated_at)
+   VALUES (5, 'facebook', 'sample-post-tomorrow', '[샘플] 내일 예약 글', 'scheduled', ${q(iso(m7 - 1440))}, 'unverified', 'NO_CHECK_METHOD', 'repo_state', ${q(iso(m7 + 4320))}, ${q(iso(m7 + 4320))});`,
   `INSERT INTO maintenance_jobs (project_id, mode, status, analysis_kind, summary, findings_json, started_at, completed_at, approval_state, created_at, updated_at)
    VALUES (6, 'AUDIT', 'rule_based_done', 'rule_based', '[샘플] Claude Code 연결 필요: 규칙 기반 점검 결과만 기록했습니다.', '[{"title":"최근 14일 실패 1회 / 2회 (50%)","severity":"high"},{"title":"오류 코드 FAILURE: 1회","severity":"info"}]', ${q(iso(30))}, ${q(iso(30))}, 'not_required', ${q(iso(30))}, ${q(iso(30))});`,
   `INSERT INTO usage_records (project_id, provider, metric_name, metric_value, unit, amount, currency, value_source, period_start, period_end, recorded_at, metadata_json)

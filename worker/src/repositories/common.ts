@@ -61,8 +61,9 @@ export async function getSetting<T>(db: Db, key: string, fallback: T): Promise<T
   return row ? { ...fallback, ...parseJson<Partial<T>>(row.value_json, {}) } : fallback;
 }
 
-export async function putSetting(db: Db, key: string, value: unknown, now: Date): Promise<void> {
-  await run(
+/** 다른 쓰기와 한 batch로 묶을 때 쓴다 */
+export function settingStmt(db: Db, key: string, value: unknown, now: Date) {
+  return stmt(
     db,
     `INSERT INTO settings (key, value_json, updated_at) VALUES (?,?,?)
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
@@ -70,6 +71,10 @@ export async function putSetting(db: Db, key: string, value: unknown, now: Date)
     JSON.stringify(value),
     now.toISOString(),
   );
+}
+
+export async function putSetting(db: Db, key: string, value: unknown, now: Date): Promise<void> {
+  await settingStmt(db, key, value, now).run();
 }
 
 export const getNotificationSettings = (db: Db) =>

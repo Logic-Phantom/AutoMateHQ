@@ -158,11 +158,12 @@ export function computeHealth(input: HealthInput): HealthResult {
   }
 
   // 3) 실제 결과물 완료율 — 게시 추적 데이터가 있을 때만. 없으면 0점이 아니라 평가 불가
+  // 예약(아직 올라갈 때가 아니거나 결과를 기다리는 글)과 보류·취소는 결과가 아니므로 세지 않는다
   const decided = pubs.filter(
     (p) =>
       p.status === 'published' ||
       p.status === 'failed' ||
-      (p.status !== 'published' && now - t(p.updatedAt) > 6 * 3_600_000),
+      (p.status !== 'scheduled' && p.status !== 'blocked' && now - t(p.updatedAt) > 6 * 3_600_000),
   );
   if (decided.length >= 1) {
     const ok = decided.filter((p) => p.status === 'published').length;

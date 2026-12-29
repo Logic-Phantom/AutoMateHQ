@@ -1,4 +1,6 @@
+import { DAILY_REPORT_HOUR, DEFAULT_TIMEZONE } from '../../../shared/constants';
 import type { AppDeps, Env } from '../env';
+import { localParts } from '../lib/time';
 import { acquireLock, housekeeping, releaseLock } from '../repositories/common';
 import { randomToken } from '../security/crypto';
 import { redact } from '../security/redact';
@@ -13,6 +15,7 @@ import { snapshotHealth } from '../services/health/service';
 import { integrationOverview } from '../services/integrations/health';
 import { anomalyEvents, dispatchOpsAlerts, expiryEvents, recoveryEvents } from '../services/ops/alerts';
 import { verifyRecoveries } from '../services/runbooks/service';
+import { verifyPublications } from '../services/publications/verify';
 import { runAgentStep } from '../services/agent/scheduler';
 import { QueryBudget } from '../services/agent/budget';
 
@@ -48,7 +51,10 @@ export async function runScheduledTick(
   };
 
   try {
-    if (env.APP_MODE !== 'demo') await step('githubSync', () => syncGithubProjects(env, db, deps, { maxProjects: 3 }));
+    // 건강 점수·아침 보고서를 만드는 회차는 D1 쿼리가 많아 게시 기록 수집·확인을 쉰다.
+    // 더 자주 쉬면 안 된다: 프로젝트마다 3시간(PUBLICATION_GAP_HOURS) 안에 한 번은 읽어야 ‘게시 미확인’ 오탐이 없다
+    const light = opts.syncOnly || !isHeavyTick(scheduledTime, env.APP_TIMEZONE || DEFAULT_TIMEZONE);
+    if (env.APP_MODE !== 'demo') await step('githubSync', () => syncGithubProjects(env, db, deps, { maxProjects: SYNC_PROJECTS_PER_TICK, collectPublications: light }));
     if (opts.syncOnly) return summary;
     let transitions: Awaited<ReturnType<typeof evaluateAll>>['transitions'] = [];
     await step('evaluate', async () => {
@@ -60,6 +66,8 @@ export async function runScheduledTick(
     await step('alerts', () => dispatchInstantAlerts(env, db, deps, transitions));
     if (env.APP_MODE !== 'demo') await step('reservation', () => remindReservation(env, db, deps));
     if (new Date(scheduledTime).getUTCMinutes() < 10) await step('housekeeping', () => housekeeping(db, deps.now()));
+    // 게시됐다고 보고된 영상이 실제로 올라와 있는지 확인한다(대상이 없으면 쿼리 1개). 결과는 상태 판정·알림을 바꾸지 않는다
+    if (light) await step('publicationVerify', () => verifyPublications(env, db, deps));
     // ---- AI Operations(2.0): 기존 단계 뒤에 독립 단계로 붙인다. 실패해도 위 단계에는 영향이 없다 ----
     await runOpsSteps(env, deps, scheduledTime, step);
     // ---- Personal Agent(3.0-A): 가장 마지막 독립 단계. 앞 단계가 쓴 쿼리 수를 보고 남은 몫 안에서만 처리한다 ----
@@ -69,6 +77,16 @@ export async function runScheduledTick(
   }
   console.info('scheduler_tick', JSON.stringify(summary));
   return summary;
+}
+
+/** GitHub 동기화는 한 회차에 오래된 순서로 이만큼만(호출당 subrequest 한도) */
+export const SYNC_PROJECTS_PER_TICK = 3;
+const isHealthTick = (minute: number) => minute >= 30 && minute < 40;
+/** 게시 기록 수집을 쉬는 회차인가 */
+export function isHeavyTick(scheduledTime: number, tz: string): boolean {
+  const at = new Date(scheduledTime);
+  const minute = at.getUTCMinutes();
+  return isHealthTick(minute) || (minute < 10 && localParts(at, tz).hour === DAILY_REPORT_HOUR);
 }
 
 /**
@@ -104,7 +122,7 @@ export async function runOpsSteps(
       return { detected: r.detected, opened: r.opened, resolved: r.resolved, incidents: r.incidentsCreated.length, alerted };
     });
   }
-  if (minute >= 30 && minute < 40) {
+  if (isHealthTick(minute)) {
     await step('health', async () => {
       const h = await snapshotHealth(db, deps.now(), env.APP_TIMEZONE || 'Asia/Seoul');
       const overview = await integrationOverview(env, db, deps.now());
