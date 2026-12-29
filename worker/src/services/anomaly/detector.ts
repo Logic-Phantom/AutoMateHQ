@@ -43,6 +43,8 @@ export interface DetectorRun {
    * 에이전트가 `metrics.activeSeconds`를 보내면 이 값으로 소요를 비교한다.
    */
   activeSeconds?: number | null;
+  /** 실행이 스스로 남긴 결과(RUN_SUMMARY_JSON). 요약이 없는 실행은 null */
+  summary?: { status: string; errorCode: string | null } | null;
 }
 
 export interface DetectorPublication {
@@ -137,6 +139,8 @@ export const HIGH_PRIORITY_MISS_STREAK = 2;
 export const DELAY_NO_BASELINE_GRACE_RATIO = 0.5;
 /** 동기화가 이보다 오래되면 ‘수집 지연’으로 보고 부재 기반 판정을 하지 않는다 */
 export const SYNC_STALE_MINUTES = 120;
+/** 실행은 ‘성공’인데 같은 원인으로 이만큼 며칠 연달아 일부만 됐으면 알린다 */
+export const PARTIAL_STREAK_DAYS = 2;
 export const PUBLICATION_STUCK_HOURS = 6;
 export const PUBLICATION_STUCK_CRITICAL_HOURS = 24;
 export const PUBLICATION_GAP_HOURS = 3;
@@ -323,6 +327,49 @@ function failureAnomalies(input: DetectorInput, out: DetectedAnomaly[]): number 
     }
   }
   return completed.length;
+}
+
+// ---------------- 성공으로 끝났지만 일부만 된 실행 ----------------
+/**
+ * GitHub Actions는 ‘성공’인데 실행이 스스로 ‘일부만 됨’이라고 남긴 날이 같은 원인으로 이어지는 경우.
+ * 2026-12-20~29 고정비 레이더: Gmail 로그인이 끊긴 채 10일 동안 초록불이라 아무 데도 뜨지 않았다.
+ * 하루에 여러 번 돌면 그날의 가장 최근 요약을 쓰고, 요약이 없는 실행은 건너뛴다.
+ */
+function partialAnomalies(input: DetectorInput, out: DetectedAnomaly[]) {
+  const tz = input.project.schedule.timezone;
+  const byDay = new Map<string, DetectorRun>();
+  for (const r of input.runs) {
+    if (!r.summary || !r.startedAt) continue;
+    const day = localDateString(new Date(r.startedAt), tz);
+    if (!byDay.has(day)) byDay.set(day, r);
+  }
+  const days = [...byDay.entries()];
+  const latest = days[0];
+  if (!latest || input.now.getTime() - t(latest[1].startedAt) > 2 * DAY) return;
+  const code = latest[1].summary!.errorCode;
+  if (!code) return; // 원인을 모르면 ‘같은 원인’인지 말할 수 없다
+  const bad = (r: DetectorRun) => ['PARTIAL', 'BLOCKED'].includes(r.summary!.status) && r.summary!.errorCode === code;
+  let streak = 0;
+  for (const [, r] of days) {
+    if (!bad(r)) break;
+    streak++;
+  }
+  if (streak < PARTIAL_STREAK_DAYS) return;
+  out.push({
+    type: 'PARTIAL_STREAK',
+    scope: null,
+    severity: 'WARNING',
+    title: `실행은 성공했지만 ${streak}일째 일부만 됐습니다(원인 ${code})`,
+    baseline: null,
+    current: streak,
+    unit: 'days',
+    evidence: { errorCode: code, days: days.slice(0, streak).map(([d]) => d), runId: latest[1].id },
+    recommendedAction: actionFor(
+      'PARTIAL_STREAK',
+      '원인 코드를 확인하세요. *_login_required는 비밀번호나 토큰을 새로 등록해야 풀립니다.',
+    ),
+    signalKey: latest[0],
+  });
 }
 
 // ---------------- 예약 일정 ----------------
@@ -632,6 +679,7 @@ export function detectAnomalies(input: DetectorInput): { anomalies: DetectedAnom
   }
   publicationAnomalies(input, out);
   heartbeatAnomalies(input, out);
+  partialAnomalies(input, out);
   return {
     anomalies: out,
     baseline: {
@@ -659,4 +707,5 @@ export const DETECTION_RULES: Record<AnomalyType, string> = {
   HEARTBEAT_LATE: '비정기 Heartbeat 프로젝트에서 마지막 수신 후 평소 간격의 2배(최소 +6시간) 경과. 4배 이상이면 심각',
   HEARTBEAT_STUCK:
     '시작 보고 후 평소 소요의 3배(최소 30분)가 지나도 완료 보고 없음(3시간 이후는 기존 장시간 실행 장애)',
+  PARTIAL_STREAK: `실행이 남긴 요약이 같은 원인 코드로 ${PARTIAL_STREAK_DAYS}일 이상 연달아 ‘일부만 됨’·‘확인 필요’(GitHub 결과는 성공)`,
 };

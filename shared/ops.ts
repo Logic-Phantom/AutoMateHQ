@@ -34,6 +34,7 @@ export const ANOMALY_TYPES = [
   'PUBLICATION_LATENCY',
   'HEARTBEAT_LATE',
   'HEARTBEAT_STUCK',
+  'PARTIAL_STREAK',
 ] as const;
 export type AnomalyType = (typeof ANOMALY_TYPES)[number];
 export const ANOMALY_TYPE_LABEL: Record<AnomalyType, string> = {
@@ -49,6 +50,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyType, string> = {
   PUBLICATION_LATENCY: '생성→게시 소요 증가',
   HEARTBEAT_LATE: 'Heartbeat 수신 지연',
   HEARTBEAT_STUCK: '시작 후 완료 미수신',
+  PARTIAL_STREAK: '성공했지만 일부 실패 반복',
 };
 /** 이상 징후 그룹(화면 필터·문서용) */
 export const ANOMALY_GROUP: Record<AnomalyType, 'duration' | 'failure' | 'schedule' | 'publication' | 'heartbeat'> = {
@@ -64,6 +66,7 @@ export const ANOMALY_GROUP: Record<AnomalyType, 'duration' | 'failure' | 'schedu
   PUBLICATION_LATENCY: 'publication',
   HEARTBEAT_LATE: 'heartbeat',
   HEARTBEAT_STUCK: 'heartbeat',
+  PARTIAL_STREAK: 'failure',
 };
 /** 이상 징후에서 만든 장애의 category 접두사. 기존 프로젝트 상태 판정(classifier)에는 반영하지 않는다. */
 export const ANOMALY_INCIDENT_PREFIX = 'ANOMALY_';

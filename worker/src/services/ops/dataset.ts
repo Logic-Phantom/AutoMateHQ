@@ -37,6 +37,14 @@ export function scheduleOf(p: ProjectRow): ScheduleConfig {
   };
 }
 
+/** 실행이 남긴 요약(runs.metrics_json.runSummary.data)에서 판정에 쓰는 두 값만 꺼낸다 */
+function summaryOf(raw: string | null): DetectorRun['summary'] {
+  if (!raw) return null;
+  const data = JSON.parse(raw) as { status?: unknown; error_code?: unknown };
+  if (typeof data.status !== 'string') return null;
+  return { status: data.status, errorCode: typeof data.error_code === 'string' ? data.error_code : null };
+}
+
 export async function loadDatasets(
   db: Db,
   now: Date,
@@ -58,10 +66,13 @@ export async function loadDatasets(
       workflow_name: string | null;
       source_type: string;
       active_seconds: number | null;
+      run_summary: string | null;
     }>(
       db,
       `SELECT id, project_id, status, started_at, completed_at, duration_seconds, workflow_name, source_type,
-              json_extract(metrics_json, '$.activeSeconds') AS active_seconds FROM runs
+              json_extract(metrics_json, '$.activeSeconds') AS active_seconds,
+              CASE WHEN json_extract(metrics_json, '$.runSummary.state') = 'ok' THEN json_extract(metrics_json, '$.runSummary.data') END AS run_summary
+       FROM runs
        WHERE COALESCE(started_at, created_at) >= ? AND (? IS NULL OR project_id = ?)
        ORDER BY COALESCE(started_at, created_at) DESC LIMIT 6000`,
       since,
@@ -133,6 +144,7 @@ export async function loadDatasets(
           workflowName: r.workflow_name,
           sourceType: r.source_type,
           activeSeconds: typeof r.active_seconds === 'number' ? r.active_seconds : null,
+          summary: summaryOf(r.run_summary),
         })),
         publications: (pubsBy.get(p.id) ?? []).map((x) => ({
           id: x.id,

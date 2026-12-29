@@ -424,6 +424,28 @@ describe('이상 징후 판정', () => {
     expect(r.anomalies.find((a) => a.type === 'HEARTBEAT_LATE')?.severity).toBe('WARNING');
   });
 
+  describe('성공했지만 일부 실패 반복', () => {
+    const partial = (daysAgo: number, status = 'PARTIAL', errorCode: string | null = 'gmail_login_required') =>
+      runAt(daysAgo, 'success', 60, { summary: { status, errorCode } });
+    const find = (runs: DetectorRun[]) => detectAnomalies(input(runs)).anomalies.find((a) => a.type === 'PARTIAL_STREAK');
+
+    it('같은 원인이 이틀 이상 이어지면 주의로 올리고 며칠째인지 적는다', () => {
+      expect(find([partial(0)])).toBeUndefined();
+      expect(find([partial(0), partial(1), partial(2), partial(3, 'PASS', null)])).toMatchObject({ severity: 'WARNING', current: 3 });
+    });
+
+    it('요약이 없는 실행은 건너뛰고, 하루에 여러 번 돌면 하루로 센다', () => {
+      expect(find([runAt(0, 'success', 60), partial(0.05), partial(0.1), partial(1)])).toMatchObject({ current: 2 });
+    });
+
+    it('다시 정상이 됐거나 원인이 다르거나 모르면 올리지 않는다', () => {
+      expect(find([partial(0, 'PASS', null), partial(1), partial(2)])).toBeUndefined();
+      expect(find([partial(0), partial(1, 'PARTIAL', 'other')])).toBeUndefined();
+      expect(find([partial(0, 'PARTIAL', null), partial(1, 'PARTIAL', null)])).toBeUndefined();
+      expect(find([partial(5), partial(6)])).toBeUndefined(); // 지금 일이 아니다
+    });
+  });
+
   it('fingerprint는 프로젝트·유형·범위로 정해져 반복 감지돼도 같은 값이다', () => {
     expect(fingerprintForAnomaly(3, 'DURATION_SPIKE', 'daily')).toBe('anomaly:3:DURATION_SPIKE:daily');
     expect(fingerprintForAnomaly(3, 'FAILURE_BURST', null)).toBe('anomaly:3:FAILURE_BURST');

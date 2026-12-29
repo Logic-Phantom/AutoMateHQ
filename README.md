@@ -6,8 +6,8 @@
 
 유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS)과 이를 카톡 1건으로 묶는 아침 브리핑 허브(MorningBrief), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo), Threads 이슈 콘텐츠(IssueFlow), 강아지 AI 영상 TikTok 게시(ImJR) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
 
-> 현재 상태(2026-11-16 12:45 KST): **운영 중** — https://automatehq.dlacoaud96.workers.dev
-> GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
+> 현재 상태(2026-12-29): **운영 중** — https://automatehq.dlacoaud96.workers.dev
+> 프로젝트 15개를 감시하고 모두 정상, 열린 장애 없음(12-29 오전). 정기 보고서는 매일 **08:00 KST**.
 > 다음 작업은 바로 아래 **“다음 세션에서 이어서 하기”** 부터.
 >
 > **2.0(2026-11-30) — AI Operations 추가**: 이상 징후 사전 감지 · AI 장애 분석 Copilot · 복구 Runbook · 프로젝트 건강 점수 · 통합 연동/만료 관리 · 다크 테마 · 이 기기에서 로그인 유지. **운영 배포 완료(2026-11-30 12:52 KST, 버전 `3f8b4062`, 원격 D1 migration 0002 적용)** → 아래 ‘2.0 운영 반영’의 3·4번(로그인 유지로 1회 로그인, GitHub 연결 테스트)만 남음.
@@ -117,7 +117,7 @@ npx wrangler d1 execute automatehq --remote --command "SELECT report_date_local,
 | AI 유지보수 | Claude Code Routine fire 어댑터(공식 계약), AUDIT/PROPOSE/DRAFT_PR 정책, 결과 회신(작업별 토큰), 테스트 미통과 PR은 “검토 필요”, 미연결 시 규칙 기반 점검 |
 | 비용·사용량 | GitHub Actions 실행 시간 막대 차트, ACTUAL/ESTIMATED/MANUAL/UNAVAILABLE 구분, 수동 기록 |
 | 보안 | 관리자 로그인(PBKDF2)·세션 쿠키·CSRF·호출 제한·AES-GCM·마스킹·감사 로그·보안 헤더 |
-| **이상 징후(2.0)** | 실행 시간 급증·증가 추세, 반복 실패·실패율 급증, 예약 지연·누락 반복, 게시 미확인·미확정·URL 없음·소요 증가, Heartbeat 지연·완료 미수신을 규칙 기반(중앙값·P95·MAD·표본 하한)으로 30분마다 감지. 기준 데이터 부족·수집 지연 구분, fingerprint로 중복 방지, 심각만 장애로 등록 |
+| **이상 징후(2.0)** | 실행 시간 급증·증가 추세, 반복 실패·실패율 급증, 예약 지연·누락 반복, 게시 미확인·미확정·URL 없음·소요 증가, Heartbeat 지연·완료 미수신, 성공했지만 일부 실패 반복(2026-12-29)을 규칙 기반(중앙값·P95·MAD·표본 하한)으로 30분마다 감지. 기준 데이터 부족·수집 지연 구분, fingerprint로 중복 방지, 심각만 장애로 등록 |
 | **AI 장애 분석(2.0)** | 장애별 데이터 수집(실행·실패 job/step·커밋·유사 장애·게시·이력, 마스킹) → 규칙 기반 FACT/HYPOTHESIS/UNKNOWN 분석(항상) → Claude Routine 상세 분석(기존 fire·회신 계약 재사용). 회신 도착 전에는 ‘AI 완료’로 표시하지 않음, 이력 보존·비교 |
 | **복구 Runbook(2.0)** | 장애 유형별 11개 조치(LOW 점검·MEDIUM 재실행·HIGH 계획만), 사전 정의 Action Type만 실행, 승인 모달·idempotency·직전 상태 재검증, 실행 후 다음 동기화로 복구 성공/실패/미확인 검증, 감사 로그 |
 | **건강 점수(2.0)** | 성공률 30·예약 준수 25·결과물 완료 25·반복 장애 10·연동 신선도 10. 데이터 없는 항목은 평가 불가로 빼고 정규화, 7/14/30일, 하루 스냅샷·변화량 |
@@ -587,3 +587,12 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 검증: 타입체크·린트 통과, 단위/통합 테스트 226개(3개 추가)
 - 운영 반영: 배포 버전 `f66f0f23`(migration 없음) → 원격 D1에 `imjr`만 등록(ID 16) → 09:20 KST 첫 동기화에서 실행 4건 수집, 실행 요약 읽기 성공, 판정 ‘정상’. 공개 저장소라 GitHub 토큰 저장소 목록은 바꾸지 않았다(HQ에서 실패 작업을 재실행하려면 토큰에 ImJR을 추가해야 할 수 있음)
 - 미확인: 첫 예약 실행(2026-12-29 오후 예상)이 09:10 회차로 잡히는지
+
+### 2026-12-29 ‘성공했지만 일부 실패’가 이어지면 알리기
+
+- 이유: 고정비 레이더의 Gmail 로그인이 12-20부터 매일 거부됐는데 GitHub 실행은 ‘성공’이라 HQ에는 열흘 동안 ‘정상’으로 보였다
+- 새 이상 징후 `PARTIAL_STREAK`(13번째 유형): 실행이 남긴 요약이 같은 원인 코드로 2일 이상 연달아 `PARTIAL`·`BLOCKED`면 ‘주의’로 알린다. 하루에 여러 번 돌면 그날의 마지막 요약을 쓰고, 요약이 없는 실행은 건너뛴다. 대시보드와 08:00 보고서에 나오고 즉시 카톡은 보내지 않는다
+- 고정비 레이더(FixedCost)를 ‘오늘 자동화 요약’ 대상에 추가. 고정비가 남기는 원인 코드는 `gmail_login_required`처럼 무엇을 해야 하는지 알 수 있는 이름이다
+- 주요 파일: `worker/src/services/anomaly/detector.ts`, `worker/src/services/ops/dataset.ts`, `shared/ops.ts`, `shared/run-summary.ts`. DB 변경 없음
+- 검증: 타입체크·린트 통과, 단위/통합 테스트 229개(3개 추가)
+- 미확인: 실제 감지. 고정비 요약은 12-30 아침부터 쌓이므로 Gmail을 고치지 않으면 12-31에 처음 뜬다
