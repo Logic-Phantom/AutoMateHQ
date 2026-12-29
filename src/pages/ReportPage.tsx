@@ -99,7 +99,7 @@ export function ReportPage() {
                   <>
                     <dt className="text-ink-mute">게시(24시간)</dt>
                     <dd>
-                      게시 {r.report.ops.publications.published}건(실제 확인 {r.report.ops.publications.verified}) · 확인 전 {r.report.ops.publications.unconfirmed} · 실패 {r.report.ops.publications.failed}{' '}
+                      게시 {r.report.ops.publications.published}건(실제 확인 {r.report.ops.publications.verified}) · 확인 전 {r.report.ops.publications.unconfirmed} · 확인 불가 {r.report.ops.publications.uncheckable} · 실패 {r.report.ops.publications.failed}{' '}
                       <Link to="/publications" className="text-brand-ink hover:underline">콘텐츠 게시</Link>
                       {r.report.ops.publications.attention.map((p, i) => (
                         <p key={i} className="text-xs text-ink-mute">{p.name}: {p.title ?? '제목 없음'} — {PUBLICATION_STATE_LABEL[p.state]}</p>

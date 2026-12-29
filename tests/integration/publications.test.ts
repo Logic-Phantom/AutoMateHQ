@@ -11,6 +11,7 @@ import { signHeartbeat } from '../../worker/src/services/heartbeat/service';
 import { collectCursorKey, type CollectCursor } from '../../worker/src/services/publications/collector';
 import { verifyPublications, VERIFY_MAX_ATTEMPTS } from '../../worker/src/services/publications/verify';
 import { opsReportSection } from '../../worker/src/services/ops/summary';
+import { publicationLine } from '../../worker/src/services/reporting/report';
 import { body, createHarness, json, mockFetch, type MockCall } from '../helpers/harness';
 
 const NOW = new Date('2026-12-29T03:00:00Z'); // 12:00 KST
@@ -273,6 +274,18 @@ describe('기존 기능과 함께', () => {
     const after = await rang();
     expect(after.recentPublications).toMatchObject([{ channel: 'tiktok', title: '데뷔 준비', status: 'published', at: '2026-12-28T22:30:00.000Z' }]);
     expect(after.publications).toMatchObject({ last24h: { published: 1, verified: 0, unconfirmed: 0 }, needsCheck: [] });
+  });
+
+  it('확인할 방법이 없는 글은 확인 전과 따로 세고 랭의 확인 목록에 넣지 않는다', async () => {
+    const past = [{ date: '2026-12-29', status: 'SCHEDULED', title: '지난 글', marked_at: '2026-12-26T13:40:00+09:00' }];
+    const t = await setup('haru-discovery', { file: { status: 200, body: JSON.stringify(past), etag: '"h"' } }, { env: { RANG_LINK_SECRET: 'link-secret' } });
+    await t.sync();
+    expect((await body(await t.h.request('GET', '/api/ops/summary'))).data.automations[0].publications).toMatchObject([{ state: 'unknown', title: '지난 글' }]);
+    const rang = (await body(await t.h.request('GET', '/api/v1/rang/snapshot', undefined, { 'x-rang-link': 'link-secret' }))).data;
+    expect(rang.publications).toMatchObject({ last24h: { published: 0, unconfirmed: 0, uncheckable: 1 }, needsCheck: [] });
+    const ops = await opsReportSection(t.h.env, t.h.env.DB, t.h.clock.now);
+    expect(ops.publications).toMatchObject({ unconfirmed: 0, uncheckable: 1, attention: [{ title: '지난 글', state: 'unknown' }] });
+    expect(publicationLine(ops)).toBeNull(); // 카톡에는 살펴볼 것이 있을 때만 줄을 만든다
   });
 
   it('게시를 추적하지 않는 자동화에는 게시 칸을 만들지 않는다', async () => {

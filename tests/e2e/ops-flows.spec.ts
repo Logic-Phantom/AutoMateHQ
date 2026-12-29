@@ -75,7 +75,10 @@ test.describe('AI 운영 흐름(샘플 모드)', () => {
     // 예약 시각이 지났다고 게시된 것으로 치지 않는다
     await page.getByRole('tablist', { name: '게시 상태 필터' }).getByRole('tab', { name: '게시됨' }).click();
     await expect(page.getByRole('row', { name: /오늘 예약 글/ })).toHaveCount(0);
+    // 확인할 방법이 없는 글은 ‘확인 필요’에 섞이지 않고 ‘확인 불가’에만 나온다
     await page.getByRole('tablist', { name: '게시 상태 필터' }).getByRole('tab', { name: '확인 필요' }).click();
+    await expect(page.getByRole('row', { name: /오늘 예약 글/ })).toHaveCount(0);
+    await page.getByRole('tablist', { name: '게시 상태 필터' }).getByRole('tab', { name: '확인 불가' }).click();
     await page.getByRole('button', { name: /오늘 예약 글 단계 보기/ }).click();
     await expect(page.getByRole('dialog').getByText('직접 확인해 주세요', { exact: false })).toBeVisible();
     await page.keyboard.press('Escape');

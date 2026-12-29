@@ -53,8 +53,9 @@ export function rangRoutes(deps: Pick<AppDeps, 'now'>) {
         publications: {
           last24h: countPublications(day),
           failed7d: countPublications(week).failed,
+          // 확인할 방법이 없는 글(unknown)은 매일 쌓이기만 하므로 넣지 않고 last24h.uncheckable로만 센다
           needsCheck: day
-            .filter((p) => ['failed', 'missing', 'awaiting', 'unknown'].includes(p.state))
+            .filter((p) => ['failed', 'missing', 'awaiting'].includes(p.state))
             .slice(0, 5)
             .map((p) => ({ project: p.projectName, channel: p.platform, title: p.title ?? '', state: PUBLICATION_STATE_LABEL[p.state], at: p.at })),
         },
