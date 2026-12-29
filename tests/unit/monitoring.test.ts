@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { PROJECT_PRESETS } from '../../shared/presets';
+import { projectInputSchema } from '../../shared/schemas';
 import { classify, summarize, type SignalInput } from '../../worker/src/services/monitoring/classifier';
 import { ruleBasedAnalysis } from '../../worker/src/services/reporting/report';
 import { isScheduledDay, lastDueOccurrence, nextOccurrence } from '../../worker/src/services/monitoring/schedule';
@@ -203,5 +205,25 @@ describe('규칙 기반 점검 요약', () => {
     });
     expect(text).toContain('확인 필요 1건');
     expect(text).not.toContain('정상');
+  });
+});
+
+describe('조랭이(ImJR) 프리셋: 몇 시간씩 늦게 도는 예약', () => {
+  const preset = PROJECT_PRESETS.find((p) => p.presetId === 'imjr')!.input;
+  const schedule = { expectedTimeLocal: preset.expectedTimeLocal!, gracePeriodMinutes: preset.gracePeriodMinutes! };
+  const yesterday = run(1, 'success', '2026-12-28T06:00:00Z'); // 12-28 15:00 KST
+  const at = (iso: string, runs = [yesterday]) => classify(input({ schedule, runs, now: new Date(iso), lastSyncedAt: iso }));
+  const codes = (iso: string, runs?: (typeof yesterday)[]) => at(iso, runs).reasons.map((r) => r.code);
+
+  it('등록 형식에 맞는다', () => {
+    expect(projectInputSchema.safeParse(preset).success).toBe(true);
+  });
+  it('저녁까지 기다리고, 21:10이 지나도 실행이 없으면 다음 날 게시 전에 알린다', () => {
+    expect(codes('2026-12-29T11:00:00Z')).not.toContain('MISSED_RUN'); // 20:00 KST
+    expect(codes('2026-12-29T12:20:00Z')).toContain('MISSED_RUN'); // 21:20 KST
+  });
+  it('8시간 늦게 돌아도 오늘 실행으로 센다', () => {
+    const late = run(2, 'success', '2026-12-29T10:40:00Z'); // 19:40 KST
+    expect(at('2026-12-29T12:20:00Z', [late, yesterday]).status).toBe('NORMAL');
   });
 });

@@ -295,4 +295,25 @@ export const PROJECT_PRESETS: ProjectPreset[] = [
       priority: 'high',
     },
   },
+  {
+    presetId: 'imjr',
+    hint: 'daily.yml · 09:10/10:20/11:40 KST(GitHub 지연으로 실제 14~19시쯤) · Actions 실행만 확인(TikTok 게시는 Buffer가 다음 날 07:30, 게시 여부는 확인하지 않음)',
+    input: {
+      projectKey: 'imjr',
+      name: '조랭이 (TikTok)',
+      description: '강아지 AI 숏폼 매일 제작·TikTok 예약. GitHub Actions 실행만 감시(다음 날 07:30 Buffer 게시 여부는 확인하지 않음)',
+      category: 'tiktok',
+      repoOwner: 'Logic-Phantom',
+      repoName: 'ImJR',
+      monitoringMode: 'github_actions',
+      workflowFile: 'daily.yml',
+      workflowEvent: 'any',
+      expectedCadence: 'daily',
+      expectedTimeLocal: '09:10',
+      // GitHub 예약이 3~8시간 늦게 돈다(2026-12-25~28 실측). 마지막 예약 11:40이 8시간 밀려도 19:40이라 21:10까지 기다린다.
+      // 그때 알려도 다음 날 07:30 게시 전에 직접 실행할 시간이 남는다.
+      gracePeriodMinutes: 720,
+      priority: 'high',
+    },
+  },
 ];

@@ -4,7 +4,7 @@
 
 **여러 GitHub 저장소와 자동화 작업을 한곳에서 감시·운영하고, 매일 오전 8시(한국 시간) 카카오톡 ‘나와의 채팅’으로 운영 보고서를 보내는 개인용 관제 시스템.**
 
-유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS)과 이를 카톡 1건으로 묶는 아침 브리핑 허브(MorningBrief), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo), Threads 이슈 콘텐츠(IssueFlow) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
+유튜브 쇼츠(StrangeRecords), 인스타그램 카드(FactBokAI), 반도체·청약·고정비·날씨 브리핑(CHIPLY·SubscriptionRadar·FixedCost·JARVIS)과 이를 카톡 1건으로 묶는 아침 브리핑 허브(MorningBrief), 블로그(TechLog·GitHub Pages), GitHub 프로필, 포트폴리오(DevVibe), Git 백업(CloudRepo), Threads 이슈 콘텐츠(IssueFlow), 강아지 AI 영상 TikTok 게시(ImJR) 등 기존 프로젝트를 **수정하지 않고** GitHub API·Webhook·Heartbeat 계약으로 연결한다.
 
 > 현재 상태(2026-11-16 12:45 KST): **운영 중** — https://automatehq.dlacoaud96.workers.dev
 > GitHub·카카오톡·Claude Routine 모두 `connected`(Routine 실호출·AUDIT 결과 확인). 프로젝트 9개 모두 동기화(정상 8·실패 1: 기술 블로그 Pages 배포 일시 실패 — 재실행 대기). 첫 정기 보고서 발송 완료(11-16 09:19), 이후 정기 보고서는 **08:00 KST**(2026-11-18 12:00 → 08:00 변경).
@@ -577,3 +577,11 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
   - IssueFlow·기묘한 기록 워크플로는 받아 둔 폰트를 재사용해 미러에 접속하지 않는다(각 저장소)
 - 기묘한 기록 ‘평소의 2.6배(32분)’: **실제 지연**, 업로드는 성공. Gemini 두 모델이 혼잡해 단계마다 최대 120초씩 다시 기다렸다. 한 실행에서 혼잡이 2번 나온 모델은 건너뛰게 고쳤다(StrangeRecords 저장소). HQ 판정은 맞으므로 바꾸지 않았다
 - 검증: 타입체크·린트 통과, 단위/통합 테스트 223개(1개 추가)
+
+### 2026-12-29 조랭이(ImJR, TikTok) 감시 추가
+
+- 강아지 AI 영상을 매일 만들어 TikTok에 예약하는 `Logic-Phantom/ImJR`을 감시한다. 분류 `tiktok`(DB 제약 없음, migration 불필요)·프리셋 `imjr`·전용 아이콘 추가, AI 에이전트가 ‘틱톡’을 알아듣게 함
+- 기대 시각 09:10, 유예 720분(21:10까지). GitHub 예약이 3~8시간씩 늦어 짧은 유예로는 매일 오탐이 난다. 21:10에 알리면 다음 날 07:30 게시 전에 직접 실행할 수 있다
+- ImJR이 공통 실행 요약 v1을 남기므로 ‘오늘 자동화 요약’ 대상에 추가. 영상이 검수에서 보류된 날은 실행이 성공이어도 ‘확인 필요’로 보인다
+- HQ는 Actions 실행만 본다. TikTok에 실제로 올라갔는지는 확인하지 않는다
+- 검증: 타입체크·린트 통과, 단위/통합 테스트 226개(3개 추가)

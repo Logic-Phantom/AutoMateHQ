@@ -47,10 +47,11 @@ const CATEGORY_WORDS: { words: string[]; categories: ProjectCategory[] }[] = [
   { words: ['인스타그램', '인스타', 'instagram'], categories: ['instagram'] },
   { words: ['스레드', 'threads'], categories: ['threads'] },
   { words: ['페이스북', 'facebook'], categories: ['facebook'] },
+  { words: ['틱톡', 'tiktok'], categories: ['tiktok'] },
   { words: ['브리핑'], categories: ['briefing'] },
   {
     words: ['콘텐츠자동화', '콘텐츠프로젝트', '모든콘텐츠', '콘텐츠전부', 'sns자동화'],
-    categories: ['youtube', 'instagram', 'threads', 'facebook'],
+    categories: ['youtube', 'instagram', 'threads', 'facebook', 'tiktok'],
   },
 ];
 
