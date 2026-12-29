@@ -28,4 +28,4 @@ export function inScope(
   return true;
 }
 
-export const CONTENT_CATEGORIES = ['youtube', 'instagram', 'threads', 'facebook'] as const;
+export const CONTENT_CATEGORIES = ['youtube', 'instagram', 'threads', 'facebook', 'tiktok'] as const;

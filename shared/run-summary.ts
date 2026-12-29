@@ -1,8 +1,8 @@
 /**
- * 공통 실행 요약 v1. 네 저장소가 실행 로그에 `RUN_SUMMARY_JSON={...}` 한 줄로 남긴다.
+ * 공통 실행 요약 v1. 아래 저장소들이 실행 로그에 `RUN_SUMMARY_JSON={...}` 한 줄로 남긴다.
  * 형식의 원본은 각 저장소의 docs/RUN_SUMMARY_SCHEMA.md. 형식이 어긋나면 고쳐 읽지 않고 '읽을 수 없음'으로 둔다.
  */
-export const RUN_SUMMARY_REPOS = ['StrangeRecords', 'FactBokAI', 'IssueFlow-', 'haru-discovery'] as const;
+export const RUN_SUMMARY_REPOS = ['StrangeRecords', 'FactBokAI', 'IssueFlow-', 'haru-discovery', 'ImJR'] as const;
 export const RUN_SUMMARY_MARKER = 'RUN_SUMMARY_JSON=';
 
 export interface RunSummaryV1 {

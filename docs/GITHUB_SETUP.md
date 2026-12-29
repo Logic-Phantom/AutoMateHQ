@@ -21,7 +21,7 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate 
 
 ## 2. 프로젝트 등록
 
-**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, MorningBrief, CloudRepo, IssueFlow 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
+**프로젝트 > 기존 저장소에서 추가**에 기존 자동화 저장소(StrangeRecords, FactBokAI, CHIPLY, SubscriptionRadar, FixedCost, TechLog, JARVIS, MorningBrief, CloudRepo, IssueFlow, haru-discovery, ImJR 등)의 워크플로·cron을 참고한 등록 제안이 있다. 선택 후 확인해야 저장된다. 등록 후 상세 화면의 **연결 테스트**로 저장소 접근·워크플로 활성 상태·최근 실행 수집을 확인한다.
 
 기존 브리핑 4개(JARVIS·CHIPLY·SubscriptionRadar·FixedCost)는 Cloudflare Worker(jarvis-/chiply-/cheongyak-/fixedcost-dispatch)가 06:54~07:05 KST에 `workflow_dispatch`로 시작하고, GitHub cron(07:07 등)은 백업이다. 그래서 이벤트는 **전체(`any`)**, 기대 시각은 Worker 시작 시각, 유예는 120~150분으로 잡았다.
 
@@ -36,6 +36,15 @@ IssueFlow(`Logic-Phantom/IssueFlow-`, 저장소 이름 끝에 하이픈)는 `dai
 - 검수 보류(`REVIEW_REQUIRED`)는 종료 코드 3 → Actions 실패 → HQ ‘실패’로 보인다. 사람이 콘텐츠를 확인하라는 신호다(게시는 안 됨). 게시 실패는 종료 코드 2.
 - 수동 `test-post`·`publish-now` 실행도 이벤트 `any`라 실행으로 집계된다.
 - `insights.yml`(09:10 KST 성과 수집)은 감시 대상이 아니다. 필요하면 워크플로 `insights.yml`로 프로젝트를 하나 더 등록한다.
+
+### 늦게 도는 예약 + 다음 날 게시 (ImJR / TikTok)
+
+ImJR(`Logic-Phantom/ImJR`)은 `daily.yml`이 낮에 강아지 AI 영상을 만들어 Buffer에 예약하고, Buffer가 **다음 날 07:30**에 TikTok에 올린다. GitHub `schedule`(09:10·10:20·11:40 KST)만 쓰므로 실제로는 14~19시쯤 돈다.
+
+- 프리셋 `imjr`: 워크플로 `daily.yml`, 이벤트 전체(`any`), 기대 시각 09:10, 유예 720분(21:10까지), 우선순위 높음. 21:10에 알려도 다음 날 게시 전에 `workflow_dispatch`로 직접 만들 수 있다.
+- 영상이 검수에서 보류되면 실행은 성공이고 실행 요약이 `BLOCKED`다. 개요의 ‘오늘 자동화 요약’에 ‘확인 필요’로 보인다.
+- 연결 점검(`mode=doctor`) 실행도 같은 워크플로라 실행으로 집계된다. 점검이 실패하면 ‘실패’로 보인다.
+- HQ는 Buffer나 TikTok을 조회하지 않는다. 게시 여부는 ImJR이 다음 실행에서 확인해 GitHub 이슈로 알린다.
 
 ### Actions가 없는 자동화: 저장소 커밋 감시
 

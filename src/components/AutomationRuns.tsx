@@ -22,7 +22,7 @@ const FLAG: Record<RunSummaryFlag, string> = {
   analytics: '성과 수집 이상',
 };
 
-/** 콘텐츠 자동화 네 곳이 남긴 오늘 실행 요약. 요약이 없으면 정상으로 보이지 않게 이유를 적는다. */
+/** 콘텐츠 자동화들이 남긴 오늘 실행 요약. 요약이 없으면 정상으로 보이지 않게 이유를 적는다. */
 export function AutomationRuns({ items }: { items: AutomationSummaryDto[] }) {
   const flagged = items.filter((x) => x.flags.length > 0 || (x.state === 'ok' && x.latest?.status !== 'PASS')).length;
   return (

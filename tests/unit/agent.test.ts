@@ -69,6 +69,7 @@ describe('명령 해석(규칙 기반)', () => {
     const p = parseCommand('유튜브와 인스타그램 자동화 진행 상황을 확인해 줘', CATALOG);
     expect(p.intent).toBe('content_status');
     expect(p.categories.sort()).toEqual(['instagram', 'youtube']);
+    expect(parseCommand('틱톡 자동화 진행 상황을 확인해 줘', CATALOG).categories).toEqual(['tiktok']);
   });
 
   it('시나리오 E: 프로젝트 이름(조사 포함)과 점검 의도', () => {
