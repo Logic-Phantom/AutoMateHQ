@@ -595,4 +595,5 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 고정비 레이더(FixedCost)를 ‘오늘 자동화 요약’ 대상에 추가. 고정비가 남기는 원인 코드는 `gmail_login_required`처럼 무엇을 해야 하는지 알 수 있는 이름이다
 - 주요 파일: `worker/src/services/anomaly/detector.ts`, `worker/src/services/ops/dataset.ts`, `shared/ops.ts`, `shared/run-summary.ts`. DB 변경 없음
 - 검증: 타입체크·린트 통과, 단위/통합 테스트 229개(3개 추가)
+- 배포: 2026-12-29 운영 배포(버전 `c46760c1`, 이전 `f66f0f23`). 화면과 `/api/health` 200, 프로젝트 15개 정상 확인
 - 미확인: 실제 감지. 고정비 요약은 12-30 아침부터 쌓이므로 Gmail을 고치지 않으면 12-31에 처음 뜬다
