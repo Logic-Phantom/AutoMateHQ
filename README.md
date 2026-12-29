@@ -648,3 +648,6 @@ http://localhost:5173 · 비밀번호 `demo` · 외부 API 호출 없음 · 운�
 - 집계에 `uncheckable`을 추가했다(랭 `last24h`, 보고서 상세). 기존 필드 이름은 그대로고 `unconfirmed`는 확인 불가를 뺀 수가 된다
 - 주요 파일: `worker/src/services/publications/summary.ts`, `worker/src/routes/rang.ts`, `src/pages/PublicationsPage.tsx`. DB 변경 없음
 - 검증: 타입체크·린트·빌드 통과, 단위·통합 테스트 274개(1개 추가), E2E 27개
+- 배포: 15:06 KST, 버전 `c3f704fa`(이전 `2015a7a1`, DB 변경 없음). 되돌릴 때는 Worker만 이전 버전으로 돌리면 된다
+- 운영 확인: ‘콘텐츠 게시’가 ‘확인 필요 16’에서 ‘확인 필요 1 · 확인 불가 15’로 바뀜. 15:10 회차 동기화 오류 0건, 프로젝트 15개 정상, 열린 장애 0건, 랭 연동 정상
+- 미확인: 08:00 카톡의 실제 문구(12-30 첫 확인), 팩폭AI·IssueFlow·기묘한 기록의 첫 게시 기록 수집(12-30 아침)
